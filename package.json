@@ -1,0 +1,11 @@
+{
+  "name": "crown-and-conquest",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A medieval conquest game with 900 provinces and independent armies.",
+  "scripts": {
+    "test": "node tests/world.cjs",
+    "dev": "npx wrangler dev",
+    "deploy": "npx wrangler deploy"
+  }
+}

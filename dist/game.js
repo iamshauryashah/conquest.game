@@ -1,0 +1,141 @@
+'use strict';
+const $=id=>document.getElementById(id), NS='http://www.w3.org/2000/svg';
+const FACTIONS={player:{name:'Kingdom of Alden',color:'#9caf83'},varyn:{name:'House Varyn',color:'#c39b85'},frost:{name:'Frosthold',color:'#b1adc3'},sun:{name:'Sunreach',color:'#d7c18b'},free:{name:'Free lands',color:'#d4cfb2'}};
+const WORLD={width:WORLD_MAP.width,height:WORLD_MAP.height,goal:72};
+const geometry=WORLD_MAP.provinces;
+function startingOwner(p){return p.owner;}
+const HOME_ZOOM=3;
+let state,selected=13,zoom=HOME_ZOOM,camera={x:geometry[13].x,y:geometry[13].y},toastTimer,drag=null,suppressClick=false,mapBuilt=false;
+function initial(){return{version:4,turn:0,gold:180,food:150,armies:[{id:1,name:"Royal Army",province:13,troops:90,moves:ARMY_MOVES}],activeArmyId:1,nextArmyId:2,ended:false,seed:9328,provinces:geometry.map((p,i)=>({owner:startingOwner(p,i),garrison:[13,19].includes(i)?25:25+(i*17%35),market:0,farm:0,fort:0})),logs:[{turn:0,text:'Your banner rises over Alden. A new kingdom is born.'},{turn:0,text:'Your council advises securing the neighboring free lands.'}]};}
+function rand(){state.seed=(Math.imul(state.seed,1664525)+1013904223)>>>0;return state.seed/4294967296;}
+function owned(){return state.provinces.map((p,i)=>p.owner==='player'?i:-1).filter(i=>i>=0);}
+function income(){let ids=owned();return{gold:ids.reduce((s,i)=>s+26+state.provinces[i].market*20,0),food:ids.reduce((s,i)=>s+(geometry[i].terrain==='Farmland'?35:20)+state.provinces[i].farm*25,0),upkeep:Math.ceil(totalTroops()/10)+ids.length*2};}
+function date(turn=state.turn){return ['Spring','Summer','Autumn','Winter'][turn%4]+' '+(1248+Math.floor(turn/4));}
+function log(text){state.logs.unshift({turn:state.turn,text});state.logs=state.logs.slice(0,30);}
+function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),4000);}
+function save(){try{localStorage.setItem('crown-conquest-v1',JSON.stringify(state));$('savebadge').textContent='● AUTOSAVED';}catch{$('savebadge').textContent='SESSION ONLY';}}
+function defense(i){let p=state.provinces[i],t=geometry[i].terrain;return Math.round(p.garrison*(t==='Mountains'?1.55:t==='Hills'?1.2:t==='Forest'?1.15:1)*(1+p.fort*.3));}
+function adjacent(i){return geometry[i].neighbors.some(n=>state.provinces[n].owner==='player');}
+function render(){ensureArmyColors();let inc=income(),lands=owned().length;$('gold').innerHTML=state.gold+' <em>+'+inc.gold+'</em>';$('food').innerHTML=state.food+' <em>+'+(inc.food-inc.upkeep)+'</em>';$('army').innerHTML=totalTroops()+' <em>in '+state.armies.length+(state.armies.length===1?' army':' armies')+'</em>';$('realm').innerHTML=lands+' <em>/ '+geometry.length+'</em>';$('date').textContent=date();$('progresscount').textContent=Math.min(lands,WORLD.goal)+' / '+WORLD.goal;$('progress').style.width=Math.min(100,lands/WORLD.goal*100)+'%';$('rank').textContent=lands>=WORLD.goal?'An empire, forged by you':lands>=10?'A rising great power':lands>=5?'A kingdom on the rise':'A humble beginning';$('goldincome').textContent='+'+inc.gold;$('foodincome').textContent='+'+inc.food;$('upkeep').textContent='−'+inc.upkeep+' food';$('advice').textContent=state.armies.some(a=>a.moves>0)?'Each army can cross up to 3 provinces per season. Position troops where you need them.':'End the season to restore army movement and collect income.';$('logs').innerHTML=state.logs.slice(0,3).map(l=>`<div class="log"><time>${date(l.turn)}</time><span>${escapeHTML(l.text)}</span></div>`).join('');$('endturn').disabled=owned().length===0;renderMap();renderProvince();renderArmies();save();}
+function svg(tag,attrs,parent=$('map')){let el=document.createElementNS(NS,tag);Object.entries(attrs).forEach(([k,v])=>el.setAttribute(k,v));parent.appendChild(el);return el;}
+function renderMap(){
+  const m=$('map');
+  if(!mapBuilt){
+    m.innerHTML='';
+    const defs=svg('defs',{});
+    defs.innerHTML='<pattern id="waves" width="80" height="42" patternUnits="userSpaceOnUse"><path d="M8 20q12-6 24 0t24 0" fill="none" stroke="#476e69" stroke-opacity=".15" stroke-width="1.5"/></pattern><pattern id="grain" width="37" height="31" patternUnits="userSpaceOnUse"><circle cx="4" cy="8" r=".7" fill="#344f36" opacity=".12"/><circle cx="23" cy="19" r=".6" fill="#fff8d7" opacity=".18"/></pattern>';
+    const clip=svg('clipPath',{id:'continent'},defs);svg('path',{d:WORLD_MAP.outline},clip);
+    svg('rect',{width:WORLD.width,height:WORLD.height,fill:'#a9c6c0'});
+    svg('rect',{width:WORLD.width,height:WORLD.height,fill:'url(#waves)'});
+    svg('path',{d:WORLD_MAP.outline,fill:'#dedac0',stroke:'#6f9690','stroke-width':28,'stroke-opacity':.25,'stroke-linejoin':'round'});
+    svg('path',{d:WORLD_MAP.outline,fill:'#dedac0',stroke:'#dce1c9','stroke-width':10,'stroke-linejoin':'round'});
+    const lands=svg('g',{id:'territories'});
+    for(const p of geometry){
+      const el=svg('path',{id:'region-'+p.id,d:p.d,class:'region',tabindex:p.id===selected?0:-1,role:'button','data-province':p.id},lands);
+      const title=svg('title',{},el);title.textContent=p.name;
+      el.addEventListener('click',()=>{if(!suppressClick)select(p.id);});
+      el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(p.id);}});
+    }
+    const textures=svg('g',{id:'terrain-detail',class:'deco','clip-path':'url(#continent)',opacity:.38});
+    for(const [t,d] of Object.entries(WORLD_MAP.decor))svg('path',{d,fill:t==='Forest'?'#4a704e':'none',stroke:t==='Farmland'?'#8a8549':'#5a704e','stroke-width':1.3},textures);
+    const rivers=svg('g',{class:'deco','clip-path':'url(#continent)',fill:'none',stroke:'#75aaa9','stroke-width':4,'stroke-linecap':'round'});
+    for(const d of ['M1590 380 Q1510 570 1550 690 T1500 970 Q1450 1070 1500 1200 T1470 1460 Q1380 1630 1440 1760 T1370 2060 Q1350 2200 1420 2400','M2280 590 Q2180 670 2160 810 T2010 1050 Q1990 1210 2120 1320 T2180 1530 Q2140 1610 2250 1750 T2310 1950 Q2290 2140 2420 2310','M2880 1000 Q2690 1040 2660 1170 T2410 1290 Q2240 1290 2120 1320','M800 680 Q880 830 840 950 T880 1190 Q950 1380 870 1540 T900 1800 Q920 2000 800 2110'])svg('path',{d},rivers);
+    svg('rect',{width:WORLD.width,height:WORLD.height,fill:'url(#grain)','clip-path':'url(#continent)',class:'deco'});
+    svg('path',{id:'empire-frontiers',fill:'none',stroke:'#4a5946','stroke-width':3.4,'stroke-opacity':.8,'stroke-linejoin':'round',class:'deco'});
+    svg('path',{id:'player-frontiers',fill:'none',stroke:'#ecd592','stroke-width':4.4,'stroke-linejoin':'round',class:'deco'});
+    const towns=svg('g',{id:'towns',class:'deco'}),labels=svg('g',{id:'province-labels',class:'deco'});
+    for(const p of geometry){
+      svg('circle',{cx:p.x,cy:p.y-3,r:2.5,fill:'#46533b',stroke:'#e9dfbb','stroke-width':.6},towns);
+      const t=svg('text',{x:p.x,y:p.y+11,id:'label-'+p.id,class:'maplabel'+(p.id===13?' capital':'')},labels);t.textContent=p.name;
+    }
+    svg('g',{id:'empire-labels',class:'deco'});
+    svg('path',{id:'selected-outline',fill:'none',stroke:'#fff0b9','stroke-width':4,'stroke-linejoin':'round',class:'deco'});
+    mapBuilt=true;
+  }
+  for(const p of geometry){const owner=state.provinces[p.id].owner,el=$('region-'+p.id);el.setAttribute('fill',FACTIONS[owner].color);el.setAttribute('aria-label',`${p.name}, ${FACTIONS[owner].name}, ${p.terrain}`);el.setAttribute('tabindex',p.id===selected?0:-1);el.classList.toggle('selected',p.id===selected);$('label-'+p.id).classList.toggle('owned-label',owner==='player');}
+  let frontiers='',player='';for(const e of WORLD_MAP.edges){const a=state.provinces[e.a].owner,b=state.provinces[e.b].owner;if(a!==b){if(a!=='free'||b!=='free')frontiers+=e.d;if(a==='player'||b==='player')player+=e.d;}}
+  $('empire-frontiers').setAttribute('d',frontiers);$('player-frontiers').setAttribute('d',player);$('selected-outline').setAttribute('d',geometry[selected].d);
+  const labels=$('empire-labels');labels.innerHTML='';
+  for(const f of ['frost','varyn','sun']){const members=geometry.filter(p=>state.provinces[p.id].owner===f);if(!members.length)continue;const cx=members.reduce((s,p)=>s+p.x,0)/members.length,cy=members.reduce((s,p)=>s+p.y,0)/members.length;const center=members.reduce((a,b)=>Math.hypot(a.x-cx,a.y-cy)<Math.hypot(b.x-cx,b.y-cy)?a:b);const t=svg('text',{x:center.x,y:center.y,class:'empirelabel'},labels);t.textContent=FACTIONS[f].name.toUpperCase();}
+  updateCamera();renderArmyMap();
+}
+function select(i){selected=i;$('maphint').textContent=geometry[i].name+' · '+geometry[i].terrain;renderMap();renderProvince();}
+function actionButton(label,cost,fn,disabled=false,primary=false){let b=document.createElement('button');b.className='action'+(primary?' primary':'');b.innerHTML=`<span>${escapeHTML(label)}</span><small>${escapeHTML(cost)}</small>`;b.disabled=disabled;b.addEventListener('click',fn);return b;}
+function renderProvince(){
+  const i=selected,p=geometry[i],s=state.provinces[i],mine=s.owner==='player',army=activeArmy(),stationed=armiesAt(i);
+  $('province').innerHTML=`<span class="eyebrow">${mine?'YOUR PROVINCE':'SCOUT REPORT'}</span><h2>${p.name}</h2><div class="terrain">${p.terrain==='Mountains'?'△':p.terrain==='Forest'?'♠':'⌁'} ${p.terrain} ${i===13?' · Ancestral capital':''}</div><span class="pill" style="color:${FACTIONS[s.owner].color}">${FACTIONS[s.owner].name}</span><div class="provstats"><div><small>${mine?'LOCAL DEFENSE':'ENEMY DEFENSE'}</small><strong>${mine?localDefense(i):defense(i)}</strong></div><div><small>${mine?'STATIONED TROOPS':'ENEMY GARRISON'}</small><strong>${mine?stationed.reduce((sum,a)=>sum+a.troops,0):s.garrison}</strong></div><div><small>${mine?'GOLD / SEASON':'TERRAIN BONUS'}</small><strong>${mine?'+'+(26+s.market*20):p.terrain==='Mountains'?'+55%':p.terrain==='Hills'?'+20%':p.terrain==='Forest'?'+15%':'None'}</strong></div><div><small>${mine?'FOOD / SEASON':'FORTIFICATION'}</small><strong>${mine?'+'+((p.terrain==='Farmland'?35:20)+s.farm*25):s.fort?'Level '+s.fort:'None'}</strong></div></div><section id="march-panel" class="march-panel"></section><div class="actions" id="actions"></div><p class="note" id="provnote"></p>`;
+  const panel=$('march-panel'),order=marchOrder(i,army);panel.setAttribute('style',army?'--army-color:'+armyColor(army):'');
+  panel.innerHTML=`<span class="eyebrow">${army?escapeHTML(army.name.toUpperCase()):'ARMY ORDERS'}</span><p class="order-status">${order.ok?`${order.steps} / ${army.moves} moves · ${order.food} food`:escapeHTML(order.reason)}</p>`;
+  if(order.ok){
+    const route=document.createElement('p');route.className='route-description';route.textContent=order.path.map(n=>geometry[n].name).join(' · ');panel.append(route);
+    if(order.attack){const ratio=army.troops/Math.max(1,defense(i));const forecast=document.createElement('p');forecast.className='battlechance';forecast.textContent=`${army.troops} troops · ${ratio>=1.7?'Overwhelming advantage':ratio>=1.15?'Favorable battle':ratio>=.85?'Closely matched':'High risk'}`;panel.append(forecast);}
+    panel.append(actionButton(order.attack?'Attack '+p.name:'March to '+p.name,`${order.steps} move${order.steps===1?'':'s'}`,()=>march(i),false,true));
+  }
+  const actions=$('actions');
+  if(mine){
+    if(army&&army.province===i)actions.append(actionButton('Reinforce '+army.name,'30 troops · 50 gold',reinforceArmy,state.gold<50));
+    for(const local of stationed.filter(a=>a.id!==army?.id))actions.append(actionButton('Command '+local.name,`${local.troops} troops · ${local.moves} moves`,()=>chooseArmy(local.id)));
+    actions.append(actionButton('Raise new army here','30 troops · 50 gold',()=>raiseArmy(i),state.gold<50));
+    actions.append(actionButton('Build market · '+s.market+'/3',s.market>=3?'Complete':'60 gold',()=>upgrade('market'),s.market>=3||state.gold<60));
+    actions.append(actionButton('Expand farms · '+s.farm+'/3',s.farm>=3?'Complete':'55 gold',()=>upgrade('farm'),s.farm>=3||state.gold<55));
+    actions.append(actionButton('Raise defenses · '+s.fort+'/2',s.fort>=2?'Complete':'70 gold',()=>upgrade('fort'),s.fort>=2||state.gold<70));
+    $('provnote').textContent='New armies muster here and move next season. Reinforcements join only the selected army stationed here. Market: +20 gold · Farm: +25 food · Fort: +30% local defense.';
+  }else $('provnote').textContent='Only the selected army fights. It must reach this border through friendly provinces, and it moves into the target only after victory.';
+}
+function upgrade(type){
+  if(type==='recruit')return reinforceArmy();
+  const p=state.provinces[selected],costs={market:60,farm:55,fort:70},cost=costs[type];
+  if(!cost||p.owner!=='player'||state.gold<cost||p[type]>=(type==='fort'?2:3))return;
+  state.gold-=cost;p[type]++;
+  log(`${geometry[selected].name}: ${type==='market'?'a new market brings prosperity.':type==='farm'?'farmland expands to feed the realm.':'new fortifications protect the garrison and stationed armies.'}`);render();
+}
+function attack(i){return march(i);}
+function endTurn(){
+  if(!owned().length)return;
+  state.turn++;for(const a of state.armies)a.moves=ARMY_MOVES;
+  const inc=income();state.gold+=inc.gold;state.food+=inc.food-inc.upkeep;
+  if(state.food<0){const lost=armyLosses([...state.armies],Math.ceil(-state.food*2));state.food=0;log(`Food shortages forced ${lost} soldiers to desert across your armies.`);}
+  log(`The ${date().split(' ')[0].toLowerCase()} harvest brings ${inc.gold} gold and ${inc.food} food.`);
+  for(const f of ['varyn','frost','sun']){
+    const all=state.provinces.map((p,i)=>p.owner===f?i:-1).filter(i=>i>=0);
+    all.forEach(i=>state.provinces[i].garrison=Math.min(100,state.provinces[i].garrison+3));
+    if(rand()>.55)continue;
+    const targets=[...new Set(all.flatMap(i=>geometry[i].neighbors))].filter(i=>state.provinces[i].owner==='free'||(state.turn>4&&state.provinces[i].owner==='player'));
+    if(!targets.length)continue;
+    const target=targets[Math.floor(rand()*targets.length)],p=state.provinces[target];
+    if(p.owner==='player')invadeProvince(f,target,32+state.turn*2);
+    else{p.owner=f;p.garrison=30+Math.min(40,state.turn*2);log(`${FACTIONS[f].name} annexed ${geometry[target].name}.`);}
+  }
+  if(state.turn%4===0){const bonus=30+owned().length*5;state.gold+=bonus;log(`The spring fair adds ${bonus} gold to the treasury.`);}
+  tidyArmies();render();checkEnd();toast(`A new season begins: ${date()}. Army movement restored.`);
+}
+function showModal(html){$('modalbody').innerHTML=html;$('modal').showModal();}
+function checkEnd(){let n=owned().length;if(n>=WORLD.goal&&!state.ended){state.ended=true;save();showModal('<span class="eyebrow">THE CROWN IS YOURS</span><h2>Long live the emperor.</h2><p>From two humble provinces, you have united seventy-two lands beneath one banner. Your kingdom is now an empire.</p><p>Your reign took '+(state.turn+1)+' seasons. Continue to unite all 900 provinces, or begin a new campaign.</p><button class="primary" onclick="document.getElementById(\'modal\').close()">Continue your reign →</button>');}if(n===0){showModal('<h2>The last banner falls.</h2><p>Your lands have been conquered. The royal chronicles will remember your ambition. A new kingdom awaits.</p><button class="primary" onclick="resetGame()">Begin again →</button>');}}
+function resetGame(){state=initial();selected=13;zoom=HOME_ZOOM;camera={x:geometry[13].x,y:geometry[13].y};$('modal').close();render();toast('A new chapter begins in Alden.');}
+$('help').onclick=()=>showModal('<span class="eyebrow">THE ROYAL FIELD GUIDE</span><h2>Command your campaigns.</h2><p>Unite <b>72 provinces</b> to become emperor.</p><ul><li><b>Choose an army</b> in Your armies, then select a province. Its flag shows its actual location; highlighted borders show where it can reach.</li><li><b>Every army has 3 province moves per season.</b> Friendly lands can be crossed. Hostile provinces must be captured before you can cross them. Separate armies can fight on different fronts in the same season.</li><li><b>Marching costs food:</b> 3 per province, plus 12 for an attack. The route preview shows the full cost. Failed assaults also consume moves, and survivors remain in the last friendly province.</li><li><b>Build your forces:</b> split an army into two with at least 10 troops each, or raise 30 troops as a new army in any owned province for 50 gold. New armies move next season. Reinforce the selected army only where it is stationed. Splitting preserves remaining moves; merging uses the lowest movement allowance.</li><li><b>Defend locally:</b> only garrisons and armies stationed in a province defend it. Defeated armies retreat to an adjacent friendly province and regroup until next season; surrounded armies are lost.</li><li><b>End the season</b> to restore movement and collect income. Armies need food; shortages cause desertion. Rival invasions begin in season six.</li><li><b>Explore:</b> drag or use the map navigation controls. + / − zoom, the compass shows the world, and the castle returns to your kingdom.</li></ul><p>Your armies, positions, and remaining moves save automatically in this browser.</p><button class="primary" onclick="document.getElementById(\'modal\').close()">Return to the realm</button>');
+$('split-army').onclick=openSplitArmy;$('merge-armies').onclick=mergeArmies;
+$('newgame').onclick=()=>showModal('<h2>A new beginning?</h2><p>Starting a new campaign will replace your current progress.</p><button class="primary" onclick="resetGame()">Start new campaign</button>');$('closemodal').onclick=()=>$('modal').close();$('endturn').onclick=endTurn;$('zoomin').onclick=()=>changeZoom(1.25);$('zoomout').onclick=()=>changeZoom(.8);$('resetview').onclick=()=>{zoom=1;camera={x:WORLD.width/2,y:WORLD.height/2};updateCamera();};
+$('homemap').onclick=()=>{let id=owned().includes(13)?13:owned()[0]??13;zoom=HOME_ZOOM;camera={x:geometry[id].x,y:geometry[id].y};updateCamera();};
+function updateCamera(){let w=WORLD.width/zoom,h=WORLD.height/zoom;camera.x=Math.max(w/2,Math.min(WORLD.width-w/2,camera.x));camera.y=Math.max(h/2,Math.min(WORLD.height-h/2,camera.y));$('map').setAttribute('viewBox',`${camera.x-w/2} ${camera.y-h/2} ${w} ${h}`);$('zoomlevel').textContent=Math.round(zoom*100)+'%';$('zoomin').disabled=zoom>=8;$('zoomout').disabled=zoom<=1;mapDetail();}
+function mapDetail(){if(!mapBuilt)return;$('map').classList.toggle('detail-view',zoom>=3.5);$('map').classList.toggle('regional-view',zoom>=2);$('map').classList.toggle('world-view',zoom<2);}
+function changeZoom(factor){zoom=Math.max(1,Math.min(8,zoom*factor));updateCamera();}
+function pan(dx,dy){camera.x+=dx*WORLD.width/zoom*.18;camera.y+=dy*WORLD.height/zoom*.18;updateCamera();}
+for(let direction of ['north','south','east','west'])$('pan-'+direction).onclick=()=>pan(direction==='east'?1:direction==='west'?-1:0,direction==='south'?1:direction==='north'?-1:0);
+const map=$('map');
+map.addEventListener('pointerdown',e=>{if(e.button!==0)return;suppressClick=false;drag={x:e.clientX,y:e.clientY,cx:camera.x,cy:camera.y,scale:map.getScreenCTM().a,moved:false,id:e.pointerId};});
+map.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;let dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>5&&!drag.moved){drag.moved=true;map.setPointerCapture(e.pointerId);map.classList.add('dragging');}if(drag.moved){camera.x=drag.cx-dx/drag.scale;camera.y=drag.cy-dy/drag.scale;updateCamera();}});
+function finishDrag(e){if(!drag||e.pointerId!==drag.id)return;suppressClick=drag.moved;drag=null;map.classList.remove('dragging');}
+map.addEventListener('pointerup',finishDrag);map.addEventListener('pointercancel',finishDrag);map.addEventListener('lostpointercapture',finishDrag);
+map.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();changeZoom(e.deltaY<0?1.15:1/1.15);},{passive:false});
+map.addEventListener('keydown',e=>{let keys={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};if(keys[e.key]){e.preventDefault();pan(...keys[e.key]);}else if(e.key==='+'||e.key==='='){e.preventDefault();changeZoom(1.25);}else if(e.key==='-'){e.preventDefault();changeZoom(.8);}});
+function loadCampaign(saved){
+  const fresh=initial();if(!saved||!Array.isArray(saved.provinces))return fresh;
+  if(saved.version===4&&saved.provinces.length===geometry.length&&Array.isArray(saved.armies))return saved;
+  if((saved.version===1&&saved.provinces.length===30)||(saved.version===2&&saved.provinces.length===120)||(saved.version===3&&saved.provinces.length===900)){
+    const provinces=[...saved.provinces,...fresh.provinces.slice(saved.provinces.length)],capital=provinces[13].owner==='player'?13:provinces.findIndex(p=>p.owner==='player'),troops=Math.max(0,Math.floor(saved.army||0));
+    const converted={...saved,version:4,provinces,armies:troops&&capital>=0?[{id:1,name:'Royal Army',province:capital,troops,moves:saved.marched?0:ARMY_MOVES}]:[],activeArmyId:troops&&capital>=0?1:null,nextArmyId:2,logs:[{turn:saved.turn,text:'Your field troops now form the Royal Army, stationed in '+(capital>=0?geometry[capital].name:'your fallen realm')+'. Each army has 3 province moves per season.'},...saved.logs].slice(0,30)};
+    delete converted.army;delete converted.marched;return converted;
+  }
+  return fresh;
+}
+try{state=loadCampaign(JSON.parse(localStorage.getItem('crown-conquest-v1')));}catch{state=initial();}tidyArmies();render();
