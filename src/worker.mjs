@@ -66,16 +66,33 @@ export default {
   const url=new URL(request.url);
   if(!url.pathname.startsWith('/api/'))return env.ASSETS.fetch(request);
   if(url.pathname==='/api/health')return json({multiplayer:true,accountWorlds:true});
-  const origin=request.headers.get('Origin');if(origin&&origin!==url.origin)return json({error:'Use the game website to issue orders.'},403);
+  const origin=request.headers.get('Origin');
+  const listing=url.pathname==='/api/account/worlds';
+  // Shared account widget can read only the signed-in user's world list
+  // from first-party Shaurya's Websites sites. Mutations stay same-origin.
+  const accountOrigin=(()=>{if(!origin)return null;try{
+    const parsed=new URL(origin);
+    return parsed.protocol==='https:'&&!parsed.port&&
+      (parsed.hostname==='shauryaswebsites.com'||parsed.hostname.endsWith('.shauryaswebsites.com'))
+      ? parsed.origin:null;
+  }catch{return null;}})();
+  const accountCors=listing&&accountOrigin
+    ? {'Access-Control-Allow-Origin':accountOrigin,'Access-Control-Allow-Credentials':'true','Vary':'Origin'}
+    : {};
+  if(origin&&origin!==url.origin&&(!listing||!accountOrigin))return json({error:'Use the game website to issue orders.'},403);
   try{
-   const listing=url.pathname==='/api/account/worlds';
    if(!listing&&!/^\/api\/worlds\/[A-HJ-NP-Z2-9]{8}(?:\/(create|join|action|save))?$/.test(url.pathname))return json({error:'Endpoint not found.'},404);
    const kind=url.pathname.split('/')[4];
    if(listing?request.method!=='GET':((kind&&request.method!=='POST')||(!kind&&request.method!=='GET')))return json({error:'Method not allowed.'},405);
    const needsAccount=listing||kind==='save'||request.headers.get('X-Conquest-Account')==='1';
    const account=needsAccount?await accountIdentity(request):null;
    const index=()=>env.WORLDS.get(env.WORLDS.idFromName('account:'+account));
-   if(listing)return index().fetch(new Request('https://internal/internal/account-worlds'));
+   if(listing){
+    const response=await index().fetch(new Request('https://internal/internal/account-worlds'));
+    const headers=new Headers(response.headers);
+    for(const [key,value] of Object.entries(accountCors))headers.set(key,value);
+    return new Response(response.body,{status:response.status,headers});
+   }
    const headers=new Headers(request.headers);headers.delete('X-Verified-Account');if(account)headers.set('X-Verified-Account',account);
    const forwarded=new Request(request,{headers});
    const code=url.pathname.split('/')[3];const response=await env.WORLDS.get(env.WORLDS.idFromName(code)).fetch(forwarded);
