@@ -61,3 +61,9 @@ You can also deploy from an authenticated local terminal with `npm run deploy`. 
 - `scripts/generate-world.py`: deterministic map generator (development dependencies: numpy, scipy, shapely).
 
 After regenerating `dist/world.js`, run `node scripts/sync-topology.mjs` so the server uses the same province borders and terrain.
+
+### Save multiplayer worlds to your account
+
+Log in using the account widget, then select **Save to account** in your multiplayer world. On any device, open **Multiplayer → My account worlds** and choose your kingdom. Shared world progress continues to save automatically; saving to your account remembers your place rather than creating a separate copy. Each account can link one kingdom per world. Guest play and private kingdom-key recovery remain available.
+
+Account identity is verified by the game server against the central login service. Worlds store a hashed account identifier, and the private account index contains only world codes and kingdom names. No kingdom keys are stored in the account index. Existing SQLite Durable Objects require no new bindings or deployment migrations.

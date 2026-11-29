@@ -72,4 +72,4 @@ export function applyAction(w,id,action,args={}){
  // Eliminating an unready kingdom must not stall players who are already ready.
  if(w.phase==='playing'&&w.players.filter(p=>!p.eliminated).every(p=>p.ready))advanceSeason(w);
 }
-export function publicState(w,id){const me=player(w,id);return{code:w.code,phase:w.phase,revision:w.revision,turn:w.turn,host:w.host,winner:w.winner,you:id,players:w.players.map(p=>({id:p.id,name:p.name,color:p.color,capital:p.capital,ready:p.ready,eliminated:p.eliminated,lands:territories(w,p.id).length,troops:troops(w,p.id)})),gold:me.gold,food:me.food,provinces:w.provinces,armies:w.armies,logs:w.logs};}
+export function publicState(w,id){const me=player(w,id);return{code:w.code,phase:w.phase,revision:w.revision,turn:w.turn,host:w.host,winner:w.winner,you:id,accountSaved:!!me.accountId,players:w.players.map(p=>({id:p.id,name:p.name,color:p.color,capital:p.capital,ready:p.ready,eliminated:p.eliminated,lands:territories(w,p.id).length,troops:troops(w,p.id)})),gold:me.gold,food:me.food,provinces:w.provinces,armies:w.armies,logs:w.logs};}
