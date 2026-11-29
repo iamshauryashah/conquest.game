@@ -23,12 +23,14 @@ export class ConquestWorld extends DurableObject {
    // No awaits from this read through the synchronous write: commands are serialized and atomic.
    let w=this.read();
    if((kind==='create'||kind==='join')&&!tokenHash)throw new GameError('A kingdom key is required.',401);
+   const authorize=p=>{if(p.accountId&&p.accountId!==account)throw new GameError('Log in to the account that owns this kingdom.',401);};
+   const attach=p=>{authorize(p);if(account){if(w.players.some(other=>other.id!==p.id&&other.accountId===account))throw new GameError('Your account already has a kingdom in this world.',409);p.accountId=account;}};
    if(kind==='create'){
-    if(w){const existing=w.players.find(p=>p.tokenHash===tokenHash);if(!existing||existing.id!==w.host)throw new GameError('World code already in use.',409);return json(publicState(w,existing.id));}
-    w=createWorld(code);const p=joinWorld(w,input.name,tokenHash);this.write(w);return json(publicState(w,p.id),201);
+    if(w){const existing=w.players.find(p=>p.tokenHash===tokenHash);if(!existing||existing.id!==w.host)throw new GameError('World code already in use.',409);attach(existing);this.write(w);return json(publicState(w,existing.id));}
+    w=createWorld(code);const p=joinWorld(w,input.name,tokenHash);attach(p);this.write(w);return json(publicState(w,p.id),201);
    }
    if(!w)throw new GameError('World not found. Check the world code.',404);
-   if(kind==='join'){const p=joinWorld(w,input.name,tokenHash);this.write(w);return json(publicState(w,p.id));}
+   if(kind==='join'){const p=(account&&w.players.find(p=>p.accountId===account))||joinWorld(w,input.name,tokenHash);attach(p);this.write(w);return json(publicState(w,p.id));}
    const p=w.players.find(p=>tokenHash?p.tokenHash===tokenHash:account&&p.accountId===account);if(!p)throw new GameError('This kingdom key does not belong to this world.',401);
    if(kind==='save'){
     if(!account)throw new GameError('Log in to save this world to your account.',401);
@@ -36,6 +38,7 @@ export class ConquestWorld extends DurableObject {
     if(w.players.some(other=>other.id!==p.id&&other.accountId===account))throw new GameError('Your account already has a kingdom in this world.',409);
     p.accountId=account;this.write(w);return json({code:w.code,name:p.name});
    }
+   authorize(p);
    if(request.method==='GET'){
     if(request.headers.get('If-None-Match')===String(w.revision))return new Response(null,{status:304,headers:{'Cache-Control':'no-store'}});
     return json(publicState(w,p.id));
@@ -76,7 +79,7 @@ export default {
    const headers=new Headers(request.headers);headers.delete('X-Verified-Account');if(account)headers.set('X-Verified-Account',account);
    const forwarded=new Request(request,{headers});
    const code=url.pathname.split('/')[3];const response=await env.WORLDS.get(env.WORLDS.idFromName(code)).fetch(forwarded);
-   if(kind==='save'&&response.ok){const saved=await response.json();await index().fetch(new Request('https://internal/internal/account-worlds',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(saved)}));return json(saved);}
+   if(account&&['save','create','join'].includes(kind)&&response.ok){const result=await response.clone().json();const saved=kind==='save'?result:{code:result.code,name:result.players.find(p=>p.id===result.you).name};await index().fetch(new Request('https://internal/internal/account-worlds',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(saved)}));return response;}
    return response;
   }catch(error){if(error instanceof GameError)return json({error:error.message},error.status);return json({error:'Multiplayer is temporarily unavailable. Your last order can be retried.'},503);}
  }

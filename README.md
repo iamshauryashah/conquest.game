@@ -62,8 +62,10 @@ You can also deploy from an authenticated local terminal with `npm run deploy`. 
 
 After regenerating `dist/world.js`, run `node scripts/sync-topology.mjs` so the server uses the same province borders and terrain.
 
-### Save multiplayer worlds to your account
+### Multiplayer worlds belong to your account
 
-Log in using the account widget, then select **Save to account** in your multiplayer world. On any device, open **Multiplayer → My account worlds** and choose your kingdom. Shared world progress continues to save automatically; saving to your account remembers your place rather than creating a separate copy. Each account can link one kingdom per world. Guest play and private kingdom-key recovery remain available.
+Log in before creating or joining a world to save your kingdom automatically. On any device, use **Multiplayer → My account worlds** to resume. Multiplayer identities and kingdom keys are never saved to browser storage. Logging out or changing accounts disconnects the active account kingdom, and old kingdom keys cannot bypass account ownership.
 
-Account identity is verified by the game server against the central login service. Worlds store a hashed account identifier, and the private account index contains only world codes and kingdom names. No kingdom keys are stored in the account index. Existing SQLite Durable Objects require no new bindings or deployment migrations.
+Guests can play for the current visit and log in to save their kingdom. Previously device-saved kingdoms are available only through **Move previous kingdom to account**, which requires login and clears the old device credentials after success. Shared progress remains on the server.
+
+The game server verifies account identity against the central login service. Worlds store a hashed account identifier; the private account index contains only world codes and kingdom names. No new bindings or deployment migrations are required.

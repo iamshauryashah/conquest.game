@@ -4,24 +4,26 @@ const multiplayer={session:null,snapshot:null,busy:false,pending:null,timer:null
 const localGame={render,save,march,raiseArmy,reinforceArmy,splitArmy,mergeArmies,renameArmy,upgrade,endTurn,resetGame,renderArmyMap};
 const originalFaction={...FACTIONS.player};
 const sessionKey='conquest-world-session',modeKey='conquest-play-mode',attemptKey='conquest-world-attempt';
-function savedAttempt(){try{return JSON.parse(localStorage.getItem(attemptKey));}catch{return null;}}
-const savedWorld=()=>{try{return JSON.parse(localStorage.getItem(sessionKey));}catch{return null;}};
+let worldAttempt=null;
+function savedAttempt(){return worldAttempt;}
+const legacyWorld=()=>{try{return JSON.parse(localStorage.getItem(sessionKey));}catch{return null;}};
 function credential(){return Array.from(crypto.getRandomValues(new Uint8Array(32))).map(n=>n.toString(16).padStart(2,'0')).join('');}
 function worldCode(){const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';return Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n%alphabet.length]).join('');}
 function normalizedCode(value){return String(value).toUpperCase().replace(/[\s-]/g,'');}
-function setSession(session){multiplayer.session=session;try{localStorage.setItem(sessionKey,JSON.stringify(session));localStorage.setItem(modeKey,'online');}catch{toast('Keep your kingdom key to reconnect later.');}}
+function clearDeviceWorld(){try{localStorage.removeItem(sessionKey);localStorage.removeItem(attemptKey);localStorage.removeItem(modeKey);}catch{}}
+function setSession(session){multiplayer.session=session;}
 async function worldFetch(session,kind='',input=null,revision=null){
- const headers=session.account?{'X-Conquest-Account':'1'}:{'Authorization':'Bearer '+session.token};if(input)headers['Content-Type']='application/json';if(revision!==null)headers['If-None-Match']=String(revision);
+ const headers={};if(session.token)headers.Authorization='Bearer '+session.token;if(session.account||session.authenticated)headers['X-Conquest-Account']='1';if(input)headers['Content-Type']='application/json';if(revision!==null)headers['If-None-Match']=String(revision);
  const response=await fetch(`/api/worlds/${session.code}${kind?'/'+kind:''}`,{method:input?'POST':'GET',credentials:'same-origin',headers,body:input?JSON.stringify(input):undefined,cache:'no-store',signal:AbortSignal.timeout(12000)});
  if(response.status===304)return null;
  let data;try{data=await response.json();}catch{throw new Error('Multiplayer needs the Cloudflare game server. Single-player is still available.');}
  if(!response.ok){const error=new Error(data.error||'The multiplayer request failed.');error.status=response.status;error.snapshot=data.state;throw error;}return data;
 }
 function openMultiplayer(){
- const last=savedWorld(),invite=normalizedCode(new URL(location.href).searchParams.get('world')||'');
- showModal('<span class="eyebrow">ONE REALM. RIVAL CROWNS.</span><h2>Play with friends</h2><p>Create a world or join with a world code. 2–4 players; each kingdom commands its own armies.</p><form id="world-form"><label class="splitlabel" for="kingdom-name">Kingdom name</label><input class="world-input" id="kingdom-name" maxlength="64" autocomplete="off" placeholder="The Silver Crown"><label class="splitlabel" for="world-code">World code <small>for joining</small></label><input class="world-input" id="world-code" maxlength="12" autocomplete="off" placeholder="8-character code"><details><summary>Rejoin a kingdom on another device</summary><label class="splitlabel" for="kingdom-key">Kingdom key</label><input class="world-input" id="kingdom-key" type="password" autocomplete="off" placeholder="Your private kingdom key"></details><p class="world-error" id="world-error" role="alert"></p><div class="world-form-actions"><button type="button" id="create-world" class="primary">Create world</button><button type="submit" id="join-world">Join world</button></div></form><button id="my-worlds" class="resume-world">My account worlds</button><button id="resume-world" class="resume-world" hidden>Resume saved kingdom</button>');
+ const last=legacyWorld(),invite=normalizedCode(new URL(location.href).searchParams.get('world')||'');
+ showModal('<span class="eyebrow">ONE REALM. RIVAL CROWNS.</span><h2>Play with friends</h2><p>Create a world or join with a world code. Logged-in kingdoms save automatically to your account. Guest kingdoms last for this visit.</p><form id="world-form"><label class="splitlabel" for="kingdom-name">Kingdom name</label><input class="world-input" id="kingdom-name" maxlength="64" autocomplete="off" placeholder="The Silver Crown"><label class="splitlabel" for="world-code">World code <small>for joining</small></label><input class="world-input" id="world-code" maxlength="12" autocomplete="off" placeholder="8-character code"><details><summary>Rejoin a kingdom on another device</summary><label class="splitlabel" for="kingdom-key">Kingdom key</label><input class="world-input" id="kingdom-key" type="password" autocomplete="off" placeholder="Your private kingdom key"></details><p class="world-error" id="world-error" role="alert"></p><div class="world-form-actions"><button type="button" id="create-world" class="primary">Create world</button><button type="submit" id="join-world">Join world</button></div></form><button id="my-worlds" class="resume-world">My account worlds</button><button id="resume-world" class="resume-world" hidden>Move previous kingdom to account</button>');
  $('world-code').value=invite;$('my-worlds').onclick=openAccountWorlds;
- $('resume-world').hidden=!last;$('resume-world').onclick=()=>connectWorld('resume',last);
+ $('resume-world').hidden=!last;$('resume-world').onclick=()=>connectWorld('migrate',last);
  $('create-world').onclick=()=>connectWorld('create');
  $('world-form').onsubmit=e=>{e.preventDefault();return connectWorld('join');};
  $('kingdom-name').focus();
@@ -33,17 +35,24 @@ async function connectWorld(mode,existing=null){
  const error=$('world-error');error.textContent='';
  if(!/^[A-HJ-NP-Z2-9]{8}$/.test(session.code)){error.textContent='Enter an 8-character world code.';return;}
  if(!session.account&&!/^[a-f0-9]{64}$/.test(session.token)){error.textContent='Enter the complete kingdom key.';return;}
- if(mode!=='resume'&&!key&&!nameValue.trim()){error.textContent='Enter a kingdom name.';return;}
+ if(!['resume','migrate'].includes(mode)&&!key&&!nameValue.trim()){error.textContent='Enter a kingdom name.';return;}
  multiplayer.busy=true;for(const id of ['create-world','join-world','resume-world'])if($(id))$(id).disabled=true;
  try{
-  // Keep a new identity for safe retry if a create/join response is lost.
-  try{localStorage.setItem(attemptKey,JSON.stringify({mode,name:nameValue,session}));}catch{}
-  const recovering=mode==='resume'||!!key;
-  const snapshot=await worldFetch(session,recovering?'':mode,recovering?null:{name:nameValue});
-  try{localStorage.removeItem(attemptKey);}catch{}
+  // Retry credentials exist only in memory for this visit.
+  worldAttempt={mode,name:nameValue,session};
+  let signedIn=false;try{await accountRequest('/api/account/worlds');signedIn=true;}catch(e){if(e.status!==401)throw e;}
+  if((mode==='migrate'||session.account)&&!signedIn){const e=new Error('Log in to resume your account worlds.');e.status=401;throw e;}
+  if(signedIn)session={...session,authenticated:true};
+  const epoch=accountEpoch;
+  const recovering=mode==='resume'||mode==='migrate'||!!key;
+  let snapshot=await worldFetch(session,recovering?'':mode,recovering?null:{name:nameValue});
+  if(signedIn&&!snapshot.accountSaved){await worldFetch(session,'save',{});snapshot={...snapshot,accountSaved:true};}
+  if(epoch!==accountEpoch)return;
+  worldAttempt=null;
+  if(signedIn){session={code:session.code,account:true};clearDeviceWorld();}
   setSession({...session,playerId:snapshot.you});multiplayer.snapshot=null;multiplayer.pending=null;
   applyWorld(snapshot,true);$('modal').close();startWorldPolling();toast(snapshot.phase==='lobby'?'Share the world code, then start when everyone has joined.':'Your kingdom is connected.');
- }catch(e){error.textContent=e.message;}
+ }catch(e){error.textContent=e.message;if(e.status===401)accountError(e);}
  finally{multiplayer.busy=false;for(const id of ['create-world','join-world','resume-world'])if($(id))$(id).disabled=false;if(multiplayer.session)render();}
 }
 function applyWorld(snapshot,force=false){
@@ -75,10 +84,11 @@ function decorateWorld(){
 async function sendWorldOrder(action,args={},retry=false){
  if(!multiplayer.session||multiplayer.busy||(!retry&&multiplayer.pending))return false;
  const packet=retry?multiplayer.pending:{action,args,revision:multiplayer.snapshot.revision,requestId:crypto.randomUUID()};
- multiplayer.busy=true;decorateWorld();
+ const session=multiplayer.session;multiplayer.busy=true;decorateWorld();
  try{
-  const snapshot=await worldFetch(multiplayer.session,'action',packet);multiplayer.pending=null;applyWorld(snapshot,true);return true;
+  const snapshot=await worldFetch(session,'action',packet);if(multiplayer.session!==session)return false;multiplayer.pending=null;applyWorld(snapshot,true);return true;
  }catch(e){
+  if(multiplayer.session!==session)return false;
   if(!e.status||e.status>=500){multiplayer.pending=packet;toast('Connection interrupted. Use Retry order; it will not spend resources twice.');}
   else{multiplayer.pending=null;if(e.snapshot)applyWorld(e.snapshot,true);toast(e.message);}
   return false;
@@ -86,13 +96,13 @@ async function sendWorldOrder(action,args={},retry=false){
 }
 async function pollWorld(){
  if(!multiplayer.session||multiplayer.busy||multiplayer.polling||document.hidden)return;
- multiplayer.polling=true;try{const snapshot=await worldFetch(multiplayer.session,'',null,multiplayer.snapshot?.revision??null);if(snapshot)applyWorld(snapshot);$('world-connection').textContent='Connected';}catch{$('world-connection').textContent='Reconnecting…';}finally{multiplayer.polling=false;}
+ const session=multiplayer.session;multiplayer.polling=true;try{const snapshot=await worldFetch(session,'',null,multiplayer.snapshot?.revision??null);if(multiplayer.session!==session)return;if(snapshot)applyWorld(snapshot);$('world-connection').textContent='Connected';}catch{$('world-connection').textContent='Reconnecting…';}finally{multiplayer.polling=false;}
 }
 function startWorldPolling(){clearInterval(multiplayer.timer);multiplayer.timer=setInterval(pollWorld,2500);}
-function leaveWorld(){
- if(multiplayer.busy){toast('Wait for your current order to finish.');return;}
- multiplayer.session=null;multiplayer.snapshot=null;multiplayer.pending=null;clearInterval(multiplayer.timer);
- try{localStorage.setItem(modeKey,'solo');state=loadCampaign(JSON.parse(localStorage.getItem('crown-conquest-v1')));}catch{state=initial();}
+function leaveWorld(force=false){
+ if(multiplayer.busy&&force!==true){toast('Wait for your current order to finish.');return;}
+ multiplayer.session=null;multiplayer.snapshot=null;multiplayer.pending=null;multiplayer.busy=false;clearInterval(multiplayer.timer);
+ try{state=loadCampaign(JSON.parse(localStorage.getItem('crown-conquest-v1')));}catch{state=initial();}
  FACTIONS.player={...originalFaction};$('online-world').hidden=true;$('newgame').disabled=false;document.querySelector('.kingdom h2').textContent='Alden';document.querySelector('.campaignbar .eyebrow').textContent='THE ALDEN CAMPAIGN';$('endturn').textContent='End season';document.querySelector('.legend').innerHTML='<span><i style="--c:#9caf83"></i>Your kingdom</span><span><i style="--c:#c39b85"></i>House Varyn</span><span><i style="--c:#b1adc3"></i>Frosthold</span><span><i style="--c:#d7c18b"></i>Sunreach</span><span><i style="--c:#d4cfb2"></i>Free lands</span>';
  selected=owned()[0]??13;camera={x:geometry[selected].x,y:geometry[selected].y};render();toast('Your single-player campaign is restored. You can resume your kingdom later.');
 }
@@ -119,7 +129,15 @@ renderArmyMap=function(){
 $('multiplayer-button').onclick=openMultiplayer;$('endturn').onclick=()=>endTurn();$('merge-armies').onclick=()=>mergeArmies();$('start-world').onclick=()=>sendWorldOrder('start');$('retry-order').onclick=()=>sendWorldOrder('',{},true);$('leave-world').onclick=leaveWorld;$('kingdom-key-button').onclick=showKingdomKey;$('save-account-world').onclick=saveAccountWorld;$('my-account-worlds').onclick=openAccountWorlds;
 $('copy-world-code').onclick=async()=>{try{await navigator.clipboard.writeText(multiplayer.session.code);toast('World code copied.');}catch{toast('World code: '+multiplayer.session.code);}};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollWorld();});
-(async()=>{const last=savedWorld(),invite=new URL(location.href).searchParams.get('world');if(invite){openMultiplayer();return;}let auto=false;try{auto=localStorage.getItem(modeKey)==='online';}catch{}if(last&&auto){try{const snapshot=await worldFetch(last);setSession({...last,playerId:snapshot.you});applyWorld(snapshot,true);startWorldPolling();}catch{toast('Your shared world is offline. Use Multiplayer to reconnect.');}}})();
+// Never restore a multiplayer identity from this device. Account worlds are fetched after login.
+let accountEpoch=0,observedUser;
+window.addEventListener('shaurya:auth-changed',event=>{
+ const id=event.detail?.user?.id||null;if(observedUser===id)return;
+ const previous=observedUser;observedUser=id;accountEpoch++;if(previous!==undefined)$('modal').close();
+ if(multiplayer.session?.account&&(id===null||previous!==undefined)){leaveWorld(true);toast('Account changed. Open My account worlds to choose your kingdom.');}
+ else if(id&&multiplayer.session&&!multiplayer.busy)saveAccountWorld();
+});
+if(new URL(location.href).searchParams.get('world'))openMultiplayer();
 
 async function accountRequest(path,options={}){
  const response=await fetch(path,{...options,credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(12000)});
@@ -128,14 +146,14 @@ async function accountRequest(path,options={}){
 function accountError(error){toast(error.message);if(error.status===401){$('modal').close();window.dispatchEvent(new CustomEvent('shaurya:auth-open'));}}
 async function saveAccountWorld(){
  if(!multiplayer.session||multiplayer.busy)return;
- const session=multiplayer.session,button=$('save-account-world');button.disabled=true;
- try{await worldFetch(session,'save',{});if(multiplayer.session===session){multiplayer.snapshot.accountSaved=true;button.textContent='Saved to account';toast('Kingdom saved. Resume it from My account worlds on any device.');}}
+ const session=multiplayer.session,epoch=accountEpoch,button=$('save-account-world');button.disabled=true;
+ try{await worldFetch(session,'save',{});if(multiplayer.session===session&&epoch===accountEpoch){setSession({code:session.code,account:true,playerId:session.playerId});clearDeviceWorld();worldAttempt=null;multiplayer.snapshot.accountSaved=true;button.textContent='Saved to account';toast('Kingdom saved. Resume it from My account worlds on any device.');}}
  catch(error){accountError(error);}finally{button.disabled=false;}
 }
 async function openAccountWorlds(){
  if(multiplayer.busy){toast('Wait for your current order to finish.');return;}
  try{
-  const {worlds}=await accountRequest('/api/account/worlds');
+  const epoch=accountEpoch;const {worlds}=await accountRequest('/api/account/worlds');if(epoch!==accountEpoch)return;
   showModal('<span class="eyebrow">YOUR SHARED CAMPAIGNS</span><h2>My worlds</h2><p>Resume your kingdom. Everyone continues in the same shared world.</p><div id="account-world-list"></div><p id="world-error" class="world-error" role="alert"></p>');
   const list=$('account-world-list');if(!worlds.length)list.textContent='No saved worlds yet. Enter a multiplayer world and choose Save to account.';
   for(const world of worlds){const button=document.createElement('button');button.className='resume-world';button.textContent=world.name+' · '+world.code;button.onclick=()=>connectWorld('resume',{code:world.code,account:true});list.appendChild(button);}

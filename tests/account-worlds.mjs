@@ -26,5 +26,16 @@ try{
  // Recovered account can command its kingdom with no key, after DO reconstruction.
  const started=await req(base+'/action','POST',{action:'start',args:{},revision:resumed.data.revision,requestId:'account-start-12345'},{...alice,'X-Conquest-Account':'1'});assert.equal(started.data.phase,'playing');
  assert.equal((await req('/api/account/worlds','GET',null,{...alice,Origin:'https://evil.example'})).status,403);
+
+ // Device keys no longer bypass account ownership after a kingdom is attached.
+ assert.equal((await req(base,'GET',null,{Authorization:'Bearer '+token})).status,401);
+ assert.equal((await req(base+'/join','POST',{name:'Stolen'},{Authorization:'Bearer '+token})).status,401);
+ const autoCode='JKLMNPQR',autoBase='/api/worlds/'+autoCode,accountHeaders={...bob,'X-Conquest-Account':'1',Authorization:'Bearer '+'c'.repeat(64)};
+ const auto=await req(autoBase+'/create','POST',{name:'Automatic'},accountHeaders);assert.equal(auto.status,201);assert.equal(auto.data.accountSaved,true);
+ assert.deepEqual((await req('/api/account/worlds','GET',null,bob)).data.worlds,[{code:autoCode,name:'Automatic'}]);
+ // The same account joins again on a new device without making another kingdom.
+ const again=await req(autoBase+'/join','POST',{name:'Other name'},{...accountHeaders,Authorization:'Bearer '+'d'.repeat(64)});
+ assert.equal(again.data.you,auto.data.you);assert.equal(again.data.players.length,1);
+ assert.equal((await req(autoBase,'GET',null,{'X-Conquest-Account':'1',Cookie:'session=expired'})).status,401);
  assert(calls>0);console.log('PASS: account saves, idempotent claims, cross-device resume and commands, isolation, expired login, forged headers and CSRF.');
 }finally{globalThis.fetch=nativeFetch;}

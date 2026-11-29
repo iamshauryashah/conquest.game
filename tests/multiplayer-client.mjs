@@ -31,7 +31,7 @@ a.transport.loseNextAction=true;await a.run('reinforceArmy()');assert(a.run('!!m
 a.run('openRenameArmy(activeArmy().id)');a.get('army-name').value='Silver <Guard>';await a.get('rename-army-form').onsubmit({preventDefault(){}});assert.equal(a.run('activeArmy().name'),'Silver <Guard>');assert(!a.get('army-roster').querySelector('guard'));
 await a.get('endturn').onclick();assert.equal(a.get('endturn').textContent,'Cancel ready');assert.equal(a.run('state.turn'),0);await b.run('pollWorld()');await b.get('endturn').onclick();await a.run('pollWorld()');assert.equal(a.run('state.turn'),1);assert.equal(b.run('state.turn'),1);assert.equal(a.get('endturn').disabled,false);
 // A fresh device can recover an existing kingdom without supplying a new kingdom name.
-const session=JSON.parse(a.storage.get('conquest-world-session')),c=client();c.get('multiplayer-button').onclick();c.get('world-code').value=code;c.get('kingdom-key').value=session.token;await c.get('world-form').onsubmit({preventDefault(){}});assert.equal(c.run('multiplayer.snapshot.you'),a.run('multiplayer.snapshot.you'));assert.equal(c.run('activeArmy().name'),'Silver <Guard>');assert.equal(c.get('endturn').disabled,false);
+const session=a.run('({...multiplayer.session})'),c=client();c.get('multiplayer-button').onclick();c.get('world-code').value=code;c.get('kingdom-key').value=session.token;await c.get('world-form').onsubmit({preventDefault(){}});assert.equal(c.run('multiplayer.snapshot.you'),a.run('multiplayer.snapshot.you'));assert.equal(c.run('activeArmy().name'),'Silver <Guard>');assert.equal(c.get('endturn').disabled,false);
 // Local saves never get replaced by a multiplayer snapshot.
 assert.equal(a.storage.get('crown-conquest-v1'),localSave);a.get('leave-world').onclick();assert.equal(a.run('multiplayer.session'),null);assert.equal(a.run('state.turn'),0);assert.equal(a.run('activeArmy().troops'),90);assert.equal(a.get('online-world').hidden,true);
 console.log('PASS: two DOM clients create/join/start, independent kingdoms, synced commands/seasons, safe retries, async naming, kingdom recovery and single-player isolation.');
@@ -45,5 +45,14 @@ try{
  const entry=d.get('account-world-list').querySelector('button');assert(entry.textContent.includes(code));await entry.onclick();
  assert.equal(d.run('multiplayer.snapshot.you'),c.run('multiplayer.snapshot.you'));assert.equal(d.run('multiplayer.session.token'),undefined);assert.equal(d.run('activeArmy().name'),'Silver <Guard>');
  await d.run('renameArmy(activeArmy().id,"Account Guard")');assert.equal(d.run('activeArmy().name'),'Account Guard');
+ assert.equal(c.storage.has('conquest-world-session'),false);assert.equal(d.storage.has('conquest-world-attempt'),false);
+ d.run("window.dispatchEvent(new CustomEvent('shaurya:auth-changed',{detail:{user:{id:'alice'}}}))");
+ d.transport.cookie=null;d.run("window.dispatchEvent(new CustomEvent('shaurya:auth-changed',{detail:{user:null}}))");assert.equal(d.run('multiplayer.session'),null);assert.equal(d.get('online-world').hidden,true);
+ const e=client();e.transport.cookie='session=alice';e.get('multiplayer-button').onclick();e.get('kingdom-name').value='Account Crown';await e.get('create-world').onclick();assert.equal(e.run('multiplayer.session.account'),true);assert.equal(e.run('multiplayer.snapshot.accountSaved'),true);assert.equal(e.run('multiplayer.session.token'),undefined);assert.equal(e.storage.has('conquest-world-session'),false);
+ // Reload on the same device has no remembered multiplayer identity.
+ const reloaded=client(e.storage);assert.equal(reloaded.run('multiplayer.session'),null);
+ // Old device saves are offered only as an explicit one-time account migration.
+ const oldStorage=new Map([['conquest-world-session',JSON.stringify(session)],['conquest-play-mode','online']]);const legacy=client(oldStorage);assert.equal(legacy.run('multiplayer.session'),null);legacy.transport.cookie='session=alice';legacy.get('multiplayer-button').onclick();await legacy.get('resume-world').onclick();assert.equal(legacy.run('multiplayer.session.account'),true);assert.equal(oldStorage.has('conquest-world-session'),false);
+ console.log('PASS: automatic account attachment, no device identity on reload, logout isolation and explicit legacy migration.');
  console.log('PASS: save-to-account UI, My worlds list, fresh-device resume without kingdom key, and authenticated commands.');
 }finally{globalThis.fetch=nativeFetch;}
