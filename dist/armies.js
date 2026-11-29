@@ -32,9 +32,9 @@ function openRenameArmy(id) {
   const army = state.armies.find(a => a.id === id); if (!army) return;
   showModal('<span class="eyebrow">YOUR BANNER, YOUR NAME</span><h2>Name your army</h2><form id="rename-army-form"><label class="splitlabel" for="army-name">Army name</label><input id="army-name" type="text" maxlength="80" autocomplete="off" aria-describedby="army-name-hint army-name-error" required><p id="army-name-hint">1–40 characters</p><p id="army-name-error" role="alert"></p><div class="rename-actions"><button type="button" id="cancel-rename">Cancel</button><button type="submit" class="primary">Save name</button></div></form>');
   $('army-name').value = army.name;
-  $('rename-army-form').onsubmit = event => {
+  $('rename-army-form').onsubmit = async event => {
     event.preventDefault();
-    if (renameArmy(id, $('army-name').value)) $('modal').close();
+    if (await renameArmy(id, $('army-name').value)) $('modal').close();
     else { $('army-name-error').textContent = 'Enter a name between 1 and 40 characters.'; $('army-name').focus(); }
   };
   $('cancel-rename').onclick = () => $('modal').close();
@@ -122,7 +122,7 @@ function splitArmy(count) {
 function openSplitArmy() {
   const a = activeArmy(); if (!a || a.troops < 20) return;
   showModal(`<span class="eyebrow">DIVIDE YOUR FORCES</span><h2>Split ${escapeHTML(a.name)}</h2><p>Create another army at ${geometry[a.province].name}. Leave at least 10 troops in each army. Both keep ${a.moves} remaining moves this season.</p><label class="splitlabel" for="split-count">Troops in the new army</label><input id="split-count" type="number" min="10" max="${a.troops - 10}" value="${Math.floor(a.troops / 2)}" step="1"><p id="split-error" role="alert"></p><button class="primary" id="confirm-split">Create army</button>`);
-  $('confirm-split').onclick = () => { if (splitArmy(Number($('split-count').value))) $('modal').close(); else $('split-error').textContent = 'Choose a whole number leaving at least 10 troops in each army.'; };
+  $('confirm-split').onclick = async () => { if (await splitArmy(Number($('split-count').value))) $('modal').close(); else $('split-error').textContent = 'Choose a whole number leaving at least 10 troops in each army.'; };
 }
 function mergeArmies() {
   const a = activeArmy(); if (!a) return false;
