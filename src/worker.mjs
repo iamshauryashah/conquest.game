@@ -1,4 +1,4 @@
-import { DurableObject } from 'cloudflare:workers';
+import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 import { createWorld,joinWorld,applyAction,publicState,GameError } from './engine.mjs';
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 // A fresh campaign requested by the owner; only this verified login can provision it.
@@ -42,39 +42,27 @@ export class ConquestWorld extends DurableObject {
   }catch(error){if(error instanceof GameError)return json({error:error.message},error.status);console.error('Multiplayer command failed',error?.stack);return json({error:'The server could not finish that order. Retry the same order.'},500);}
  }
 }
-// Only the fixed central identity service may establish an account identity.
-async function accountIdentity(request,env){
- const cookie=request.headers.get('Cookie');if(!cookie)throw new GameError('Log in to access your saved worlds.',401);
- let response;try{const send=env.AUTH?env.AUTH.fetch.bind(env.AUTH):fetch;response=await send('https://auth.shauryaswebsites.com/api/me',{headers:{Cookie:cookie},redirect:'error',signal:AbortSignal.timeout(8000)});}catch{throw new GameError('Login service unavailable. Try again shortly.',503);}
- if(!response.ok)throw new GameError('Login service unavailable. Try again shortly.',503);
- const user=await response.json();if(!user||typeof user.id!=='string'||!user.id)throw new GameError('Log in to access your saved worlds.',401);
- return {id:await digest(user.id),avatar:typeof user.avatarName==='string'?user.avatarName.toLowerCase():''};
+// This private entrypoint receives only the verified identity supplied by the common
+// login capability. It does not process cookies or call a login endpoint.
+export class AuthenticatedGame extends WorkerEntrypoint {
+ async fetch(request){return gameApi.fetch(request,this.env);}
 }
-export default {
+const gameApi = {
+
  async fetch(request,env){
   const url=new URL(request.url);
   if(!url.pathname.startsWith('/api/'))return env.ASSETS.fetch(request);
   if(url.pathname==='/api/health')return json({multiplayer:true,accountWorlds:true,loginOnly:true});
-  const origin=request.headers.get('Origin');
   const listing=url.pathname==='/api/account/worlds';
-  // Shared account widget can read only the signed-in user's world list
-  // from first-party Shaurya's Websites sites. Mutations stay same-origin.
-  const accountOrigin=(()=>{if(!origin)return null;try{
-    const parsed=new URL(origin);
-    return parsed.protocol==='https:'&&!parsed.port&&
-      ['shauryaswebsites.com','shauryaswebsite.com'].some(domain=>parsed.hostname===domain||parsed.hostname.endsWith('.'+domain))
-      ? parsed.origin:null;
-  }catch{return null;}})();
-  const accountCors=listing&&accountOrigin
-    ? {'Access-Control-Allow-Origin':accountOrigin,'Access-Control-Allow-Credentials':'true','Vary':'Origin'}
-    : {};
-  const failure=(error,status)=>{const response=json({error},status);for(const [key,value] of Object.entries(accountCors))response.headers.set(key,value);return response;};
-  if(origin&&origin!==url.origin&&(!listing||!accountOrigin))return json({error:'Use the game website to issue orders.'},403);
+  const failure=(error,status)=>json({error},status);
   try{
    if(!listing&&!/^\/api\/worlds\/[A-HJ-NP-Z2-9]{8}(?:\/(create|join|action))?$/.test(url.pathname))return json({error:'Endpoint not found.'},404);
    const kind=url.pathname.split('/')[4];
    if(listing?request.method!=='GET':((kind&&request.method!=='POST')||(!kind&&request.method!=='GET')))return json({error:'Method not allowed.'},405);
-   const identity=await accountIdentity(request,env),account=identity.id;
+   const userId=request.headers.get('X-Shaurya-User-Id');
+   if(!userId)return failure('Verified account required.',401);
+   // Hash only for compatibility with existing world ownership records. This is storage mapping, not login validation.
+   const account=await digest(userId),identity={avatar:decodeURIComponent(request.headers.get('X-Shaurya-Avatar')||'').toLowerCase()};
    const index=()=>env.WORLDS.get(env.WORLDS.idFromName('account:'+account));
    // Provision the requested new campaign for the verified account, never for an invitation holder.
    if(listing&&identity.avatar===assignedWorld.avatar){
@@ -86,7 +74,6 @@ export default {
    if(listing){
     const response=await index().fetch(new Request('https://internal/internal/account-worlds'));
     const headers=new Headers(response.headers);
-    for(const [key,value] of Object.entries(accountCors))headers.set(key,value);
     return new Response(response.body,{status:response.status,headers});
    }
    const headers=new Headers(request.headers);headers.delete('X-Verified-Account');if(account)headers.set('X-Verified-Account',account);
@@ -95,5 +82,16 @@ export default {
    if(['create','join'].includes(kind)&&response.ok){const result=await response.clone().json();const saved={code:result.code,name:result.players.find(p=>p.id===result.you).name};await index().fetch(new Request('https://internal/internal/account-worlds',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(saved)}));return response;}
    return response;
   }catch(error){if(error instanceof GameError)return failure(error.message,error.status);return failure('Multiplayer is temporarily unavailable. Your last order can be retried.',503);}
+ }
+};
+
+// Public assets remain available to everyone. Client-supplied identity headers cannot
+// enter the private application API, even if the caller also sends a valid cookie.
+export default {
+ async fetch(request,env){
+  const path=new URL(request.url).pathname;
+  if(path==='/api/health')return json({multiplayer:true,accountWorlds:true,loginOnly:true,commonLogin:true});
+  if(path.startsWith('/api/'))return json({error:'Use the shared account service to access multiplayer.'},401);
+  return env.ASSETS.fetch(request);
  }
 };

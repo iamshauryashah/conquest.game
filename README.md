@@ -67,3 +67,7 @@ After regenerating `dist/world.js`, run `node scripts/sync-topology.mjs` so the 
 Multiplayer requires login. Create a kingdom or join through an invitation link; your worlds save automatically to your account. Use **My worlds** on any device to resume. No private game credentials, recovery codes, or device-based multiplayer identities are available. Single-player remains available without login.
 
 A new **The Battle** campaign is reserved for the verified **thegoodShaurya** account. It is provisioned once when that account next loads its world list. Other accounts cannot create or claim that reserved campaign. Existing campaigns remain stored; no older campaign is overwritten.
+
+### Common platform login
+
+Conquest uses the existing Shaurya's Websites authenticator and shared account widget at `auth.shauryaswebsites.com`, the same login capability used by other platform pages. It has no password, cookie, session-validation, token or login-endpoint implementation. The central authenticator validates once and supplies the stable platform user ID through the private `AuthenticatedGame` service entrypoint. Conquest maps that ID to its existing ownership records and enforces game permissions. The public HTTP API rejects identity headers from browsers. No account or world-data migration is required.
