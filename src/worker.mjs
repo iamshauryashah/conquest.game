@@ -43,9 +43,9 @@ export class ConquestWorld extends DurableObject {
  }
 }
 // Only the fixed central identity service may establish an account identity.
-async function accountIdentity(request){
+async function accountIdentity(request,env){
  const cookie=request.headers.get('Cookie');if(!cookie)throw new GameError('Log in to access your saved worlds.',401);
- let response;try{response=await fetch('https://auth.shauryaswebsites.com/api/me',{headers:{Cookie:cookie},redirect:'error',signal:AbortSignal.timeout(8000)});}catch{throw new GameError('Login service unavailable. Try again shortly.',503);}
+ let response;try{const send=env.AUTH?env.AUTH.fetch.bind(env.AUTH):fetch;response=await send('https://auth.shauryaswebsites.com/api/me',{headers:{Cookie:cookie},redirect:'error',signal:AbortSignal.timeout(8000)});}catch{throw new GameError('Login service unavailable. Try again shortly.',503);}
  if(!response.ok)throw new GameError('Login service unavailable. Try again shortly.',503);
  const user=await response.json();if(!user||typeof user.id!=='string'||!user.id)throw new GameError('Log in to access your saved worlds.',401);
  return {id:await digest(user.id),avatar:typeof user.avatarName==='string'?user.avatarName.toLowerCase():''};
@@ -62,18 +62,19 @@ export default {
   const accountOrigin=(()=>{if(!origin)return null;try{
     const parsed=new URL(origin);
     return parsed.protocol==='https:'&&!parsed.port&&
-      (parsed.hostname==='shauryaswebsites.com'||parsed.hostname.endsWith('.shauryaswebsites.com'))
+      ['shauryaswebsites.com','shauryaswebsite.com'].some(domain=>parsed.hostname===domain||parsed.hostname.endsWith('.'+domain))
       ? parsed.origin:null;
   }catch{return null;}})();
   const accountCors=listing&&accountOrigin
     ? {'Access-Control-Allow-Origin':accountOrigin,'Access-Control-Allow-Credentials':'true','Vary':'Origin'}
     : {};
+  const failure=(error,status)=>{const response=json({error},status);for(const [key,value] of Object.entries(accountCors))response.headers.set(key,value);return response;};
   if(origin&&origin!==url.origin&&(!listing||!accountOrigin))return json({error:'Use the game website to issue orders.'},403);
   try{
    if(!listing&&!/^\/api\/worlds\/[A-HJ-NP-Z2-9]{8}(?:\/(create|join|action))?$/.test(url.pathname))return json({error:'Endpoint not found.'},404);
    const kind=url.pathname.split('/')[4];
    if(listing?request.method!=='GET':((kind&&request.method!=='POST')||(!kind&&request.method!=='GET')))return json({error:'Method not allowed.'},405);
-   const identity=await accountIdentity(request),account=identity.id;
+   const identity=await accountIdentity(request,env),account=identity.id;
    const index=()=>env.WORLDS.get(env.WORLDS.idFromName('account:'+account));
    // Provision the requested new campaign for the verified account, never for an invitation holder.
    if(listing&&identity.avatar===assignedWorld.avatar){
@@ -93,6 +94,6 @@ export default {
    const code=url.pathname.split('/')[3];const response=await env.WORLDS.get(env.WORLDS.idFromName(code)).fetch(forwarded);
    if(['create','join'].includes(kind)&&response.ok){const result=await response.clone().json();const saved={code:result.code,name:result.players.find(p=>p.id===result.you).name};await index().fetch(new Request('https://internal/internal/account-worlds',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(saved)}));return response;}
    return response;
-  }catch(error){if(error instanceof GameError)return json({error:error.message},error.status);return json({error:'Multiplayer is temporarily unavailable. Your last order can be retried.'},503);}
+  }catch(error){if(error instanceof GameError)return failure(error.message,error.status);return failure('Multiplayer is temporarily unavailable. Your last order can be retried.',503);}
  }
 };

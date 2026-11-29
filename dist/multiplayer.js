@@ -9,7 +9,7 @@ function normalizedCode(value){return String(value).toUpperCase().replace(/[\s-]
 function setSession(session){multiplayer.session=session;}
 async function worldFetch(session,kind='',input=null,revision=null){
  const headers={};if(input)headers['Content-Type']='application/json';if(revision!==null)headers['If-None-Match']=String(revision);
- const response=await fetch(`/api/worlds/${session.code}${kind?'/'+kind:''}`,{method:input?'POST':'GET',credentials:'same-origin',headers,body:input?JSON.stringify(input):undefined,cache:'no-store',signal:AbortSignal.timeout(12000)});
+ const response=await fetch(`https://auth.shauryaswebsites.com/api/conquest/worlds/${session.code}${kind?'/'+kind:''}`,{method:input?'POST':'GET',credentials:'include',headers,body:input?JSON.stringify(input):undefined,cache:'no-store',signal:AbortSignal.timeout(12000)});
  if(response.status===304)return null;
  let data;try{data=await response.json();}catch{throw new Error('Multiplayer needs the Cloudflare game server. Single-player is still available.');}
  if(!response.ok){const error=new Error(data.error||'The multiplayer request failed.');error.status=response.status;error.snapshot=data.state;throw error;}return data;
@@ -129,7 +129,8 @@ if(new URL(location.href).searchParams.get('my-worlds')==='1')openAccountWorlds(
 else if(new URL(location.href).searchParams.get('world'))openMultiplayer();
 
 async function accountRequest(path,options={}){
- const response=await fetch(path,{...options,credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(12000)});
+ const endpoint=path==='/api/account/worlds'?'https://auth.shauryaswebsites.com/api/conquest/worlds':path;
+ const response=await fetch(endpoint,{...options,credentials:'include',cache:'no-store',signal:AbortSignal.timeout(12000)});
  const data=await response.json();if(!response.ok){const error=new Error(data.error||'Could not load your account worlds.');error.status=response.status;throw error;}return data;
 }
 function accountError(error){toast(error.message);if(error.status===401){$('modal').close();window.dispatchEvent(new CustomEvent('shaurya:auth-open'));}}

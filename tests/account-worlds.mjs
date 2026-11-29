@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {worker,makeEnvironment} from './worker-harness.mjs';
 const env=makeEnvironment(),nativeFetch=globalThis.fetch;
+env.AUTH={fetch:(...args)=>globalThis.fetch(...args)};
 globalThis.fetch=async(url,options)=>{assert.equal(url,'https://auth.shauryaswebsites.com/api/me');const id=options.headers.Cookie;return Response.json(['alice','bob','target'].includes(id)?{id,avatarName:id==='target'?'thegoodShaurya':id}:null);};
 async function req(path,method='GET',data,cookie,extra={}){const response=await worker.fetch(new Request('https://conquest.shauryaswebsites.com'+path,{method,headers:{...(data?{'Content-Type':'application/json'}:{}),...(cookie?{Cookie:cookie}:{}),...extra},body:data?JSON.stringify(data):undefined}),env);return{status:response.status,data:await response.json()};}
 try{
@@ -24,5 +25,8 @@ try{
  assert.equal((await req('/api/worlds/BTLR7XQ9','GET',null,'bob')).status,403);
  assert(!JSON.stringify(reserved.data).includes('accountId'));
  assert.equal((await req('/api/account/worlds','GET',null,'alice',{Origin:'https://evil.example'})).status,403);
+ for(const origin of ['https://www.shauryaswebsites.com','https://gerry.shauryaswebsite.com']){
+  const r=await worker.fetch(new Request('https://conquest.shauryaswebsites.com/api/account/worlds',{headers:{Origin:origin}}),env);assert.equal(r.status,401);assert.equal(r.headers.get('Access-Control-Allow-Origin'),origin);assert.equal(r.headers.get('Access-Control-Allow-Credentials'),'true');
+ }
  console.log('PASS: login-only worlds, no bearer access, account ownership, cross-device resume, host authority, reserved The Battle campaign and repeated provisioning.');
 }finally{globalThis.fetch=nativeFetch;}
