@@ -29,7 +29,7 @@ function openMultiplayer(){
 async function connectWorld(mode,existing=null){
  if(multiplayer.busy)return;
  const nameValue=$('kingdom-name')?.value||'',key=$('kingdom-key')?.value?.trim(),attempt=savedAttempt(),reuse=mode==='create'&&attempt?.mode==='create'&&attempt.name===nameValue,code=mode==='create'?(reuse?attempt.session.code:worldCode()):normalizedCode($('world-code')?.value);
- let session=existing||(reuse?attempt.session:mode==='join'&&savedWorld()?.code===code&&!key?savedWorld():mode==='join'&&attempt?.session.code===code&&!key?attempt.session:{code,token:key||credential()});
+ let session=existing||(reuse?attempt.session:mode==='join'&&attempt?.session.code===code&&attempt.name===nameValue&&!key?attempt.session:{code,token:key||credential()});
  const error=$('world-error');error.textContent='';
  if(!/^[A-HJ-NP-Z2-9]{8}$/.test(session.code)){error.textContent='Enter an 8-character world code.';return;}
  if(!/^[a-f0-9]{64}$/.test(session.token)){error.textContent='Enter the complete kingdom key.';return;}
