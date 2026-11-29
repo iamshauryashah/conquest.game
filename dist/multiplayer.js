@@ -137,7 +137,8 @@ window.addEventListener('shaurya:auth-changed',event=>{
  if(multiplayer.session?.account&&(id===null||previous!==undefined)){leaveWorld(true);toast('Account changed. Open My account worlds to choose your kingdom.');}
  else if(id&&multiplayer.session&&!multiplayer.busy)saveAccountWorld();
 });
-if(new URL(location.href).searchParams.get('world'))openMultiplayer();
+if(new URL(location.href).searchParams.get('my-worlds')==='1')openAccountWorlds();
+else if(new URL(location.href).searchParams.get('world'))openMultiplayer();
 
 async function accountRequest(path,options={}){
  const response=await fetch(path,{...options,credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(12000)});
