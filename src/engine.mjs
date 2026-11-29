@@ -16,9 +16,9 @@ const stationed=(w,i)=>w.armies.filter(a=>a.province===i&&a.troops>0);
 export function defense(w,i){return Math.round((w.provinces[i].garrison+stationed(w,i).reduce((s,a)=>s+a.troops,0))*factor(i)*(1+w.provinces[i].fort*.3));}
 function loss(w,units,count){let total=units.reduce((s,a)=>s+a.troops,0),left=Math.min(total,Math.max(0,Math.floor(count))),amount=left;const shares=units.map(a=>Math.floor(amount*a.troops/Math.max(1,total)));units.forEach((a,i)=>{a.troops-=shares[i];left-=shares[i];});for(const a of units){if(!left)break;if(a.troops>0){a.troops--;left--;}}w.armies=w.armies.filter(a=>a.troops>0);return amount;}
 function armyColor(w,id){const i=id-1;if(i<armyColors.length)return armyColors[i];const hue=(i*137.508)%360,a=.62*.35;return '#'+[0,8,4].map(n=>{const k=(n+hue/30)%12;return Math.round(255*(.65-a*Math.max(-1,Math.min(k-3,9-k,1)))).toString(16).padStart(2,'0');}).join('');}
-export function joinWorld(w,rawName,tokenHash){
- const existing=w.players.find(p=>p.tokenHash===tokenHash);if(existing)return existing;
- fail(w.phase!=='lobby','This campaign has started. Rejoin with your kingdom key.',409);fail(w.players.length>=4,'This world already has four players.',409);
+export function joinWorld(w,rawName,accountId){
+ const existing=w.players.find(p=>p.accountId===accountId);if(existing)return existing;
+ fail(w.phase!=='lobby','This campaign has started. Resume it from your account worlds.',409);fail(w.players.length>=4,'This world already has four players.',409);
  const kingdom=name(rawName);fail(w.players.some(p=>p.name.toLowerCase()===kingdom.toLowerCase()),'That kingdom name is already in use.');
  const slot=w.players.length,id='p'+w.nextPlayerId++,targets=[[840,760],[1190,1020],[1050,1450],[1530,1320]];
  let candidates=map.filter(p=>w.provinces[p.id].owner==='free'&&p.neighbors.some(n=>w.provinces[n].owner==='free'));
@@ -27,7 +27,7 @@ export function joinWorld(w,rawName,tokenHash){
  fail(!candidates.length,'No starting territory remains.',409);
  const [tx,ty]=targets[slot];let capital=slot===0?13:candidates.reduce((a,b)=>Math.hypot(a.x-tx,a.y-ty)<Math.hypot(b.x-tx,b.y-ty)?a:b).id;
  const second=slot===0?19:map[capital].neighbors.find(n=>w.provinces[n].owner==='free');
- const p={id,name:kingdom,tokenHash,color:colors[slot],capital,gold:180,food:150,ready:false,eliminated:false};
+ const p={id,name:kingdom,accountId,color:colors[slot],capital,gold:180,food:150,ready:false,eliminated:false};
  for(const i of [capital,second])w.provinces[i]={owner:id,garrison:25,market:0,farm:0,fort:0};
  const aid=w.nextArmyId++;w.armies.push({id:aid,owner:id,name:'Royal Army',province:capital,troops:90,moves:3,color:armyColor(w,aid)});
  w.players.push(p);w.host??=id;w.revision++;record(w,`${kingdom} joins the realm.`);return p;

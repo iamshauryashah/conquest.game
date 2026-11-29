@@ -4,13 +4,13 @@ import {randomBytes,randomUUID} from 'node:crypto';
 const base=process.env.CONQUEST_TEST_URL||'http://127.0.0.1:4173';
 if(!['127.0.0.1','localhost'].includes(new URL(base).hostname))throw new Error('Integration tests require a local Worker.');
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',code=Array.from(randomBytes(8),n=>alphabet[n%32]).join('');
-const ids=[0,1,2].map(()=>({token:randomBytes(32).toString('hex')}));
-async function request(index,kind='',body=null,extra={}){const response=await fetch(base+'/api/worlds/'+code+(kind?'/'+kind:''),{method:body?'POST':'GET',headers:{'Content-Type':'application/json','Authorization':'Bearer '+ids[index].token,...extra},body:body?JSON.stringify(body):null});const data=response.status===304?null:await response.json();return{status:response.status,data};}
+const ids=[0,1,2].map(()=>({cookie:'test-user-'+randomUUID()}));
+async function request(index,kind='',body=null,extra={}){const response=await fetch(base+'/api/worlds/'+code+(kind?'/'+kind:''),{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Cookie:ids[index].cookie,...extra},body:body?JSON.stringify(body):null});const data=response.status===304?null:await response.json();return{status:response.status,data};}
 let r=await request(0,'create',{name:'North Crown'});assert.equal(r.status,201);ids[0].id=r.data.you;
 assert.equal((await request(0,'create',{name:'North Crown'})).data.you,ids[0].id);
 assert.equal((await request(1,'create',{name:'Other'})).status,409);
 const joins=await Promise.all([request(1,'join',{name:'Silver Crown'}),request(2,'join',{name:'Golden Crown'})]);joins.forEach((r,i)=>{assert.equal(r.status,200);ids[i+1].id=r.data.you;});
-let snapshot=(await request(0)).data;assert.equal(snapshot.players.length,3);assert(!JSON.stringify(snapshot).includes(ids[0].token));assert(!JSON.stringify(snapshot).includes('tokenHash'));
+let snapshot=(await request(0)).data;assert.equal(snapshot.players.length,3);assert(!JSON.stringify(snapshot).includes(ids[0].cookie));assert(!JSON.stringify(snapshot).includes('tokenHash'));
 assert.equal((await request(0,'',null,{'If-None-Match':String(snapshot.revision)})).status,304);
 const packet=(action,args,revision=snapshot.revision)=>({action,args,revision,requestId:randomUUID()});
 r=await request(1,'action',packet('start',{}));assert.equal(r.status,403);

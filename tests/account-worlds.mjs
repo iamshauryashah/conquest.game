@@ -1,41 +1,28 @@
 import assert from 'node:assert/strict';
 import {worker,makeEnvironment} from './worker-harness.mjs';
 const env=makeEnvironment(),nativeFetch=globalThis.fetch;
-let calls=0;
-globalThis.fetch=async(url,options)=>{assert.equal(url,'https://auth.shauryaswebsites.com/api/me');calls++;const cookie=options.headers.Cookie;return Response.json(cookie==='session=alice'?{id:'alice'}:cookie==='session=bob'?{id:'bob'}:null);};
-const code='ABCDEFGH',token='a'.repeat(64),other='b'.repeat(64);
-async function req(path,method='GET',data,headers={}){const r=await worker.fetch(new Request('https://conquest.shauryaswebsites.com'+path,{method,headers:{...(data?{'Content-Type':'application/json'}:{}),...headers},body:data?JSON.stringify(data):undefined}),env);return{status:r.status,data:await r.json()};}
+globalThis.fetch=async(url,options)=>{assert.equal(url,'https://auth.shauryaswebsites.com/api/me');const id=options.headers.Cookie;return Response.json(['alice','bob','target'].includes(id)?{id,avatarName:id==='target'?'thegoodShaurya':id}:null);};
+async function req(path,method='GET',data,cookie,extra={}){const response=await worker.fetch(new Request('https://conquest.shauryaswebsites.com'+path,{method,headers:{...(data?{'Content-Type':'application/json'}:{}),...(cookie?{Cookie:cookie}:{}),...extra},body:data?JSON.stringify(data):undefined}),env);return{status:response.status,data:await response.json()};}
 try{
- const base='/api/worlds/'+code;
- const created=await req(base+'/create','POST',{name:'North'},{Authorization:'Bearer '+token});assert.equal(created.status,201);
- await req(base+'/join','POST',{name:'South'},{Authorization:'Bearer '+other});
- assert.equal((await req('/api/account/worlds')).status,401);
- assert.equal((await req('/api/account/worlds','GET',null,{Cookie:'session=expired'})).status,401);
- // Forged identity headers never authenticate or claim a kingdom.
- assert.equal((await req(base,'GET',null,{'X-Verified-Account':'alice'})).status,401);
- assert.equal((await req(base+'/save','POST',{}, {Authorization:'Bearer '+token,'X-Verified-Account':'alice'})).status,401);
- const alice={Cookie:'session=alice'},bob={Cookie:'session=bob'};
- assert.equal((await req(base+'/save','POST',{}, {...alice,Authorization:'Bearer '+other+'0'})).status,401);
- for(let i=0;i<2;i++)assert.equal((await req(base+'/save','POST',{}, {...alice,Authorization:'Bearer '+token})).status,200);
- assert.deepEqual((await req('/api/account/worlds','GET',null,alice)).data.worlds,[{code,name:'North'}]);
- assert.deepEqual((await req('/api/account/worlds','GET',null,bob)).data.worlds,[]);
- assert.equal((await req(base+'/save','POST',{}, {...bob,Authorization:'Bearer '+token})).status,409);
- assert.equal((await req(base+'/save','POST',{}, {...alice,Authorization:'Bearer '+other})).status,409);
- const resumed=await req(base,'GET',null,{...alice,'X-Conquest-Account':'1'});assert.equal(resumed.data.you,created.data.you);assert(!JSON.stringify(resumed.data).includes('accountId'));
- assert.equal((await req(base,'GET',null,{...bob,'X-Conquest-Account':'1'})).status,401);
- // Recovered account can command its kingdom with no key, after DO reconstruction.
- const started=await req(base+'/action','POST',{action:'start',args:{},revision:resumed.data.revision,requestId:'account-start-12345'},{...alice,'X-Conquest-Account':'1'});assert.equal(started.data.phase,'playing');
- assert.equal((await req('/api/account/worlds','GET',null,{...alice,Origin:'https://evil.example'})).status,403);
-
- // Device keys no longer bypass account ownership after a kingdom is attached.
- assert.equal((await req(base,'GET',null,{Authorization:'Bearer '+token})).status,401);
- assert.equal((await req(base+'/join','POST',{name:'Stolen'},{Authorization:'Bearer '+token})).status,401);
- const autoCode='JKLMNPQR',autoBase='/api/worlds/'+autoCode,accountHeaders={...bob,'X-Conquest-Account':'1',Authorization:'Bearer '+'c'.repeat(64)};
- const auto=await req(autoBase+'/create','POST',{name:'Automatic'},accountHeaders);assert.equal(auto.status,201);assert.equal(auto.data.accountSaved,true);
- assert.deepEqual((await req('/api/account/worlds','GET',null,bob)).data.worlds,[{code:autoCode,name:'Automatic'}]);
- // The same account joins again on a new device without making another kingdom.
- const again=await req(autoBase+'/join','POST',{name:'Other name'},{...accountHeaders,Authorization:'Bearer '+'d'.repeat(64)});
- assert.equal(again.data.you,auto.data.you);assert.equal(again.data.players.length,1);
- assert.equal((await req(autoBase,'GET',null,{'X-Conquest-Account':'1',Cookie:'session=expired'})).status,401);
- assert(calls>0);console.log('PASS: account saves, idempotent claims, cross-device resume and commands, isolation, expired login, forged headers and CSRF.');
+ const base='/api/worlds/ABCDEFGH';
+ assert.equal((await req(base+'/create','POST',{name:'Guest'})).status,401);
+ const created=await req(base+'/create','POST',{name:'North'},'alice');assert.equal(created.status,201);assert(created.data.accountSaved);
+ assert.equal((await req(base,'GET',null,null,{Authorization:'Bearer '+'a'.repeat(64),'X-Verified-Account':'alice'})).status,401);
+ assert.equal((await req(base,'GET',null,'expired')).status,401);
+ assert.equal((await req(base,'GET',null,'bob')).status,403);
+ assert.equal((await req(base+'/save','POST',{},'alice')).status,404);
+ const joined=await req(base+'/join','POST',{name:'South'},'bob');assert.equal(joined.status,200);
+ const same=await req(base+'/join','POST',{name:'Ignored'},'bob');assert.equal(same.data.you,joined.data.you);assert.equal(same.data.players.length,2);
+ assert.deepEqual((await req('/api/account/worlds','GET',null,'alice')).data.worlds,[{code:'ABCDEFGH',name:'North'}]);
+ assert.equal((await req(base,'GET',null,'alice')).data.you,created.data.you);
+ assert.equal((await req(base+'/action','POST',{action:'start',args:{},revision:same.data.revision,requestId:'account-start-1234'},'bob')).status,403);
+ assert.equal((await req(base+'/action','POST',{action:'start',args:{},revision:same.data.revision,requestId:'account-start-1234'},'alice')).data.phase,'playing');
+ const shared=await req('/api/account/worlds','GET',null,'target');assert.deepEqual(shared.data.worlds,[{code:'BTLR7XQ9',name:'The Battle'}]);
+ const reserved=await req('/api/worlds/BTLR7XQ9','GET',null,'target');assert.equal(reserved.data.players.length,1);assert.equal(reserved.data.players[0].name,'The Battle');
+ assert.deepEqual((await req('/api/account/worlds','GET',null,'target')).data,shared.data);
+ assert.equal((await req('/api/worlds/BTLR7XQ9/create','POST',{name:'Stolen'},'bob')).status,403);
+ assert.equal((await req('/api/worlds/BTLR7XQ9','GET',null,'bob')).status,403);
+ assert(!JSON.stringify(reserved.data).includes('accountId'));
+ assert.equal((await req('/api/account/worlds','GET',null,'alice',{Origin:'https://evil.example'})).status,403);
+ console.log('PASS: login-only worlds, no bearer access, account ownership, cross-device resume, host authority, reserved The Battle campaign and repeated provisioning.');
 }finally{globalThis.fetch=nativeFetch;}

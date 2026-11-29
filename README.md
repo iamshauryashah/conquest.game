@@ -5,11 +5,11 @@ Grow a medieval kingdom into an empire across 900 irregular provinces. Develop m
 ## Multiplayer
 
 1. Open **Multiplayer** and create a world with your kingdom name.
-2. Share the eight-character **world code**. Friends select Multiplayer, enter their kingdom name and the code, and join.
+2. Select **Invite friends** and share the invitation link. Friends log in, choose a kingdom name, and join through that link.
 3. The host starts once **2–4 players** have joined. Each kingdom begins with two contiguous provinces and its own army and resources.
 4. Issue orders independently and fight other players or neighboring realms. Select **Ready for next season** after your orders; the season advances once every surviving player is ready. You can cancel ready while waiting.
 
-Worlds save on the Cloudflare server and update automatically while open. Reloading reconnects your kingdom on the same browser. For another device, select **Kingdom key** and use that private key with the world code in **Rejoin a kingdom on another device**. Give friends the world code, not your kingdom key.
+Worlds save automatically on the server under each player’s login account. Open **My worlds** to resume on any device.
 
 Only the host can start a campaign. New players join in the lobby; existing players can reconnect after the campaign starts. Defeated players spectate. The first kingdom to hold 72 provinces, or the last surviving kingdom, wins.
 
@@ -55,17 +55,15 @@ You can also deploy from an authenticated local terminal with `npm run deploy`. 
 - `dist/game.js`, `armies.js`: local campaign, army rules, and map interface.
 - `dist/multiplayer.js`: lobby, independent player views, polling, and validated server orders.
 - `src/engine.mjs`: authoritative multiplayer rules.
-- `src/worker.mjs`: authenticated world routing, durable state, revision checks, and retry deduplication. Kingdom keys are stored as hashes and are never included in world snapshots.
+- `src/worker.mjs`: authenticated world routing, durable state, revision checks, and retry deduplication. Only centrally verified login accounts can create, join, resume, or command kingdoms.
 - `src/topology.json`: compact server map matching `dist/world.js`.
 - `tests/`: local game, multiplayer engine, Worker/SQLite, HTTP, and client checks.
 - `scripts/generate-world.py`: deterministic map generator (development dependencies: numpy, scipy, shapely).
 
 After regenerating `dist/world.js`, run `node scripts/sync-topology.mjs` so the server uses the same province borders and terrain.
 
-### Multiplayer worlds belong to your account
+### Multiplayer accounts
 
-Log in before creating or joining a world to save your kingdom automatically. On any device, use **Multiplayer → My account worlds** to resume. Multiplayer identities and kingdom keys are never saved to browser storage. Logging out or changing accounts disconnects the active account kingdom, and old kingdom keys cannot bypass account ownership.
+Multiplayer requires login. Create a kingdom or join through an invitation link; your worlds save automatically to your account. Use **My worlds** on any device to resume. No private game credentials, recovery codes, or device-based multiplayer identities are available. Single-player remains available without login.
 
-Guests can play for the current visit and log in to save their kingdom. Previously device-saved kingdoms are available only through **Move previous kingdom to account**, which requires login and clears the old device credentials after success. Shared progress remains on the server.
-
-The game server verifies account identity against the central login service. Worlds store a hashed account identifier; the private account index contains only world codes and kingdom names. No new bindings or deployment migrations are required.
+A new **The Battle** campaign is reserved for the verified **thegoodShaurya** account. It is provisioned once when that account next loads its world list. Other accounts cannot create or claim that reserved campaign. Existing campaigns remain stored; no older campaign is overwritten.

@@ -1,6 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createWorld,joinWorld,applyAction,publicState,GameError } from './engine.mjs';
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+// A fresh campaign requested by the owner; only this verified login can provision it.
+const assignedWorld={code:'BTLR7XQ9',avatar:'thegoodshaurya',name:'The Battle'};
 const digest=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))).map(n=>n.toString(16).padStart(2,'0')).join('');
 async function body(request){const reader=request.body?.getReader();if(!reader)return{};let size=0,chunks=[];while(true){const {value,done}=await reader.read();if(done)break;size+=value.byteLength;if(size>8192){await reader.cancel();throw new GameError('Order too large.',413);}chunks.push(value);}const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}try{return JSON.parse(new TextDecoder().decode(bytes));}catch{throw new GameError('Invalid JSON.');}}
 export class ConquestWorld extends DurableObject {
@@ -17,28 +19,15 @@ export class ConquestWorld extends DurableObject {
     if(request.method==='POST'){if(!/^[A-HJ-NP-Z2-9]{8}$/.test(input.code)||typeof input.name!=='string')throw new GameError('Invalid saved world.');this.ctx.storage.sql.exec('INSERT INTO saved_worlds(code,name) VALUES (?,?) ON CONFLICT(code) DO UPDATE SET name=excluded.name',input.code,input.name);}
     return json({worlds:this.ctx.storage.sql.exec('SELECT code,name FROM saved_worlds ORDER BY code').toArray()});
    }
-   const token=request.headers.get('Authorization')?.replace(/^Bearer /,'')||input.token;
-   if(!account&&(typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token)))throw new GameError('A valid kingdom key is required.',401);
-   const tokenHash=typeof token==='string'&&/^[a-f0-9]{64}$/.test(token)?await digest(token):null;
-   // No awaits from this read through the synchronous write: commands are serialized and atomic.
+   if(!account)throw new GameError('Log in to play multiplayer.',401);
    let w=this.read();
-   if((kind==='create'||kind==='join')&&!tokenHash)throw new GameError('A kingdom key is required.',401);
-   const authorize=p=>{if(p.accountId&&p.accountId!==account)throw new GameError('Log in to the account that owns this kingdom.',401);};
-   const attach=p=>{authorize(p);if(account){if(w.players.some(other=>other.id!==p.id&&other.accountId===account))throw new GameError('Your account already has a kingdom in this world.',409);p.accountId=account;}};
    if(kind==='create'){
-    if(w){const existing=w.players.find(p=>p.tokenHash===tokenHash);if(!existing||existing.id!==w.host)throw new GameError('World code already in use.',409);attach(existing);this.write(w);return json(publicState(w,existing.id));}
-    w=createWorld(code);const p=joinWorld(w,input.name,tokenHash);attach(p);this.write(w);return json(publicState(w,p.id),201);
+    if(w){const existing=w.players.find(p=>p.accountId===account);if(!existing||existing.id!==w.host)throw new GameError('World already exists.',409);return json(publicState(w,existing.id));}
+    w=createWorld(code);const p=joinWorld(w,input.name,account);this.write(w);return json(publicState(w,p.id),201);
    }
-   if(!w)throw new GameError('World not found. Check the world code.',404);
-   if(kind==='join'){const p=(account&&w.players.find(p=>p.accountId===account))||joinWorld(w,input.name,tokenHash);attach(p);this.write(w);return json(publicState(w,p.id));}
-   const p=w.players.find(p=>tokenHash?p.tokenHash===tokenHash:account&&p.accountId===account);if(!p)throw new GameError('This kingdom key does not belong to this world.',401);
-   if(kind==='save'){
-    if(!account)throw new GameError('Log in to save this world to your account.',401);
-    if(p.accountId&&p.accountId!==account)throw new GameError('This kingdom is saved to another account.',409);
-    if(w.players.some(other=>other.id!==p.id&&other.accountId===account))throw new GameError('Your account already has a kingdom in this world.',409);
-    p.accountId=account;this.write(w);return json({code:w.code,name:p.name});
-   }
-   authorize(p);
+   if(!w)throw new GameError('World not found. Ask the host for an invitation.',404);
+   if(kind==='join'){const p=joinWorld(w,input.name,account);this.write(w);return json(publicState(w,p.id));}
+   const p=w.players.find(p=>p.accountId===account);if(!p)throw new GameError('This account has no kingdom in this world.',403);
    if(request.method==='GET'){
     if(request.headers.get('If-None-Match')===String(w.revision))return new Response(null,{status:304,headers:{'Cache-Control':'no-store'}});
     return json(publicState(w,p.id));
@@ -59,13 +48,13 @@ async function accountIdentity(request){
  let response;try{response=await fetch('https://auth.shauryaswebsites.com/api/me',{headers:{Cookie:cookie},redirect:'error',signal:AbortSignal.timeout(8000)});}catch{throw new GameError('Login service unavailable. Try again shortly.',503);}
  if(!response.ok)throw new GameError('Login service unavailable. Try again shortly.',503);
  const user=await response.json();if(!user||typeof user.id!=='string'||!user.id)throw new GameError('Log in to access your saved worlds.',401);
- return digest(user.id);
+ return {id:await digest(user.id),avatar:typeof user.avatarName==='string'?user.avatarName.toLowerCase():''};
 }
 export default {
  async fetch(request,env){
   const url=new URL(request.url);
   if(!url.pathname.startsWith('/api/'))return env.ASSETS.fetch(request);
-  if(url.pathname==='/api/health')return json({multiplayer:true,accountWorlds:true});
+  if(url.pathname==='/api/health')return json({multiplayer:true,accountWorlds:true,loginOnly:true});
   const origin=request.headers.get('Origin');
   const listing=url.pathname==='/api/account/worlds';
   // Shared account widget can read only the signed-in user's world list
@@ -81,12 +70,18 @@ export default {
     : {};
   if(origin&&origin!==url.origin&&(!listing||!accountOrigin))return json({error:'Use the game website to issue orders.'},403);
   try{
-   if(!listing&&!/^\/api\/worlds\/[A-HJ-NP-Z2-9]{8}(?:\/(create|join|action|save))?$/.test(url.pathname))return json({error:'Endpoint not found.'},404);
+   if(!listing&&!/^\/api\/worlds\/[A-HJ-NP-Z2-9]{8}(?:\/(create|join|action))?$/.test(url.pathname))return json({error:'Endpoint not found.'},404);
    const kind=url.pathname.split('/')[4];
    if(listing?request.method!=='GET':((kind&&request.method!=='POST')||(!kind&&request.method!=='GET')))return json({error:'Method not allowed.'},405);
-   const needsAccount=listing||kind==='save'||request.headers.get('X-Conquest-Account')==='1';
-   const account=needsAccount?await accountIdentity(request):null;
+   const identity=await accountIdentity(request),account=identity.id;
    const index=()=>env.WORLDS.get(env.WORLDS.idFromName('account:'+account));
+   // Provision the requested new campaign for the verified account, never for an invitation holder.
+   if(listing&&identity.avatar===assignedWorld.avatar){
+    const reserved=await env.WORLDS.get(env.WORLDS.idFromName(assignedWorld.code)).fetch(new Request('https://internal/api/worlds/'+assignedWorld.code+'/create',{method:'POST',headers:{'Content-Type':'application/json','X-Verified-Account':account},body:JSON.stringify({name:assignedWorld.name})}));
+    if(!reserved.ok)throw new GameError('Your assigned campaign could not be opened. Please contact the site owner.',409);
+    await index().fetch(new Request('https://internal/internal/account-worlds',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:assignedWorld.code,name:assignedWorld.name})}));
+   }
+   if(!listing&&url.pathname.split('/')[3]===assignedWorld.code&&kind==='create')throw new GameError('This campaign is reserved for its assigned account.',403);
    if(listing){
     const response=await index().fetch(new Request('https://internal/internal/account-worlds'));
     const headers=new Headers(response.headers);
@@ -96,7 +91,7 @@ export default {
    const headers=new Headers(request.headers);headers.delete('X-Verified-Account');if(account)headers.set('X-Verified-Account',account);
    const forwarded=new Request(request,{headers});
    const code=url.pathname.split('/')[3];const response=await env.WORLDS.get(env.WORLDS.idFromName(code)).fetch(forwarded);
-   if(account&&['save','create','join'].includes(kind)&&response.ok){const result=await response.clone().json();const saved=kind==='save'?result:{code:result.code,name:result.players.find(p=>p.id===result.you).name};await index().fetch(new Request('https://internal/internal/account-worlds',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(saved)}));return response;}
+   if(['create','join'].includes(kind)&&response.ok){const result=await response.clone().json();const saved={code:result.code,name:result.players.find(p=>p.id===result.you).name};await index().fetch(new Request('https://internal/internal/account-worlds',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(saved)}));return response;}
    return response;
   }catch(error){if(error instanceof GameError)return json({error:error.message},error.status);return json({error:'Multiplayer is temporarily unavailable. Your last order can be retried.'},503);}
  }
