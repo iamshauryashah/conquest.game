@@ -4,7 +4,7 @@
   "private": true,
   "description": "A medieval conquest game with 900 provinces and independent armies.",
   "scripts": {
-    "test": "node tests/world.cjs && node --test tests/multiplayer.test.mjs && node tests/multiplayer-worker.mjs && node tests/account-worlds.mjs && node tests/multiplayer-client.mjs",
+    "test": "node tests/world.cjs && node --test tests/multiplayer.test.mjs tests/established-empires.test.mjs && node tests/multiplayer-worker.mjs && node tests/account-worlds.mjs && node tests/multiplayer-client.mjs",
     "dev": "node scripts/dev.mjs",
     "deploy": "wrangler deploy",
     "test:integration": "node tests/multiplayer-http.mjs"

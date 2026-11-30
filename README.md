@@ -71,3 +71,7 @@ A new **The Battle** campaign is reserved for the verified **thegoodShaurya** ac
 ### Common platform login
 
 Conquest uses the existing Shaurya's Websites authenticator and shared account widget at `auth.shauryaswebsites.com`, the same login capability used by other platform pages. It has no password, cookie, session-validation, token or login-endpoint implementation. The central authenticator validates once and supplies the stable platform user ID through the private `AuthenticatedGame` service entrypoint. Conquest maps that ID to its existing ownership records and enforces game permissions. The public HTTP API rejects identity headers from browsers. No account or world-data migration is required.
+
+### Established Empires
+
+Choose **Established Empires** in the Mode selector when creating a world. Exactly **3 players** are required. Each receives **300 connected provinces** on the 900-province map; there are no AI kingdoms. The first player to reach **372 provinces** wins. The mode and victory target save with the world. Existing worlds continue under their original Classic rules.
