@@ -222,7 +222,8 @@ function renderArmyMap() {
       const focused=army.id===a?.id;
       const g=svg('g',{class:'army-marker'+(focused?' focused':''),role:'button',tabindex:0,'aria-label':`Select ${army.name} at ${p.name}, ${army.troops} troops`,style:'--army-color:'+armyColor(army),'data-army-id':army.id},layer);
       const title=svg('title',{},g);title.textContent=`${army.name}: ${army.troops} troops, ${army.moves} moves`;
-      svg('circle',{cx:x,cy:y,r:13,class:'army-token'},g);
+      const strengthOutline=army.troops>500?'#000000':army.troops>300?'#e53935':army.troops>100?'#fdd835':army.troops>50?'#43a047':null;
+      svg('circle',{cx:x,cy:y,r:13,class:'army-token',...(strengthOutline?{style:`stroke:${strengthOutline};stroke-width:3.5`}:{})},g);
       const flag=svg('text',{x,y:y+6,class:'army-symbol'},g);flag.textContent='⚑';
       const count=svg('text',{x,y:y-19,class:'army-strength'},g);count.textContent=army.troops;
       const activate=()=>{if(!suppressClick)chooseArmy(army.id);};
