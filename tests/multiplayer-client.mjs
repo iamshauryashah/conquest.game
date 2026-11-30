@@ -31,6 +31,9 @@ await a.run('reinforceArmy()');assert.equal(a.run('state.gold'),initialGold-50);
 a.transport.loseNextAction=true;await a.run('reinforceArmy()');assert(a.run('!!multiplayer.pending'));await a.get('retry-order').onclick();assert.equal(a.run('state.gold'),initialGold-100);assert.equal(a.run('activeArmy().troops'),150);assert.equal(a.run('multiplayer.pending'),null);
 // Modal renaming supports asynchronous server confirmation and escapes display names.
 a.run('openRenameArmy(activeArmy().id)');a.get('army-name').value='Silver <Guard>';await a.get('rename-army-form').onsubmit({preventDefault(){}});assert.equal(a.run('activeArmy().name'),'Silver <Guard>');assert(!a.get('army-roster').querySelector('guard'));
+// Built farms appear once per upgrade for both the owner and other kingdoms.
+const builtProvince=a.run('selected');await a.run('upgrade("farm")');await b.run('pollWorld()');
+for(const viewer of [a,b])assert.equal(viewer.get('improvements-'+builtProvince).querySelectorAll('[data-building="farm"]').length,1);
 await a.get('endturn').onclick();assert.equal(a.get('endturn').textContent,'Cancel ready');assert.equal(a.run('state.turn'),0);await b.run('pollWorld()');await b.get('endturn').onclick();await a.run('pollWorld()');assert.equal(a.run('state.turn'),1);assert.equal(b.run('state.turn'),1);assert.equal(a.get('endturn').disabled,false);
 // A fresh device resumes from its account with no private recovery controls.
 const c=client(new Map(),a.transport.cookie);await c.get('multiplayer-button').onclick();await c.get('my-worlds').onclick();await c.get('account-world-list').querySelector('button').onclick();assert.equal(c.run('multiplayer.snapshot.you'),a.run('multiplayer.snapshot.you'));assert.equal(c.run('activeArmy().name'),'Silver <Guard>');
@@ -54,3 +57,16 @@ console.log('PASS: Established Empires creation/join UI, 300/372 progress, exact
 const pocket=client();pocket.run(`state=initial();state.supplyVersion=1;state.provinces.forEach(p=>{p.owner='free';p.foodStock=0;});const distant=geometry.find(p=>p.id!==13&&!geometry[13].neighbors.includes(p.id)).id;state.provinces[13].owner='player';state.provinces[distant].owner='player';state.provinces[distant].foodStock=10000;state.armies=[{id:1,name:'Encircled',province:13,troops:1000,moves:3},{id:2,name:'Supplied',province:distant,troops:90,moves:3}];state.activeArmyId=1;state.nextArmyId=3;selected=13;render();`);assert.match(pocket.get('march-panel').textContent,/Connected supply: 1 provinces/);assert.match(pocket.get('march-panel').textContent,/820 troops at risk/);pocket.run('endTurn()');assert.equal(pocket.run('state.armies.find(a=>a.id===1).troops'),180);assert.equal(pocket.run('state.armies.find(a=>a.id===2).troops'),90);assert(pocket.run('state.food>9000'));
 console.log('PASS: single-player encircled supply warning and proportional local starvation despite plentiful distant reserves.');
 globalThis.fetch=nativeFetch;
+
+// One drawing per actual building, no phantom upgrades, and cached icons survive selection.
+pocket.run('state=initial();state.provinces[13].market=3;state.provinces[13].farm=2;renderMap()');
+const buildings=pocket.get('improvements-13');
+assert.equal(buildings.querySelectorAll('[data-building="market"]').length,3);
+assert.equal(buildings.querySelectorAll('[data-building="farm"]').length,2);
+const firstMarket=buildings.firstElementChild;pocket.run('select(14)');assert.equal(buildings.firstElementChild,firstMarket);
+pocket.run('state.provinces[13].market=1;state.provinces[13].farm=3;renderMap()');
+assert.equal(buildings.querySelectorAll('[data-building="market"]').length,1);
+assert.equal(buildings.querySelectorAll('[data-building="farm"]').length,3);
+assert.match(pocket.get('region-13').getAttribute('aria-label'),/1 markets, 3 farms/);
+pocket.run('state=initial();renderMap()');assert.equal(buildings.children.length,0);
+console.log('PASS: market/farm drawings match upgrade counts, update across multiplayer clients, retain cached nodes, and clear for a new campaign.');
