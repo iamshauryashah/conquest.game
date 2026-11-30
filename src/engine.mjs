@@ -1,3 +1,5 @@
+import '../dist/supply.js';
+const supply=globalThis.ConquestSupply;
 import map from './topology.json' with { type: 'json' };
 export const TOPOLOGY=map;
 export class GameError extends Error { constructor(message,status=400){super(message);this.status=status;} }
@@ -29,7 +31,10 @@ const stationed=(w,i)=>w.armies.filter(a=>a.province===i&&a.troops>0);
 export function defense(w,i){return Math.round((w.provinces[i].garrison+stationed(w,i).reduce((s,a)=>s+a.troops,0))*factor(i)*(1+w.provinces[i].fort*.3));}
 function loss(w,units,count){let total=units.reduce((s,a)=>s+a.troops,0),left=Math.min(total,Math.max(0,Math.floor(count))),amount=left;const shares=units.map(a=>Math.floor(amount*a.troops/Math.max(1,total)));units.forEach((a,i)=>{a.troops-=shares[i];left-=shares[i];});for(const a of units){if(!left)break;if(a.troops>0){a.troops--;left--;}}w.armies=w.armies.filter(a=>a.troops>0);return amount;}
 function armyColor(w,id){const i=id-1;if(i<armyColors.length)return armyColors[i];const hue=(i*137.508)%360,a=.62*.35;return '#'+[0,8,4].map(n=>{const k=(n+hue/30)%12;return Math.round(255*(.65-a*Math.max(-1,Math.min(k-3,9-k,1)))).toString(16).padStart(2,'0');}).join('');}
+export function prepareSupply(w){for(const p of w.players)supply.ensure(w.provinces,p.id,p);}
+function syncSupply(w){for(const p of w.players)supply.sync(w.provinces,p.id,p);}
 export function joinWorld(w,rawName,accountId){
+ prepareSupply(w);
  const existing=w.players.find(p=>p.accountId===accountId);if(existing)return existing;
  fail(w.phase!=='lobby','This campaign has started. Resume it from your account worlds.',409);fail(w.players.length>=worldRules(w).maxPlayers,`This mode allows ${worldRules(w).maxPlayers} players.`,409);
  const kingdom=name(rawName);fail(w.players.some(p=>p.name.toLowerCase()===kingdom.toLowerCase()),'That kingdom name is already in use.');
@@ -45,12 +50,12 @@ export function joinWorld(w,rawName,accountId){
  const p={id,name:kingdom,accountId,color:colors[slot],capital,gold:180,food:150,ready:false,eliminated:false};
  for(const i of empire||[capital,second])w.provinces[i]={owner:id,garrison:25,market:0,farm:0,fort:0};
  const aid=w.nextArmyId++;w.armies.push({id:aid,owner:id,name:'Royal Army',province:capital,troops:90,moves:3,color:armyColor(w,aid)});
- w.players.push(p);w.host??=id;w.revision++;record(w,`${kingdom} joins the realm.`);return p;
+ w.players.push(p);supply.ensure(w.provinces,p.id,p);w.host??=id;w.revision++;record(w,`${kingdom} joins the realm.`);return p;
 }
 function player(w,id){const p=w.players.find(p=>p.id===id);fail(!p,'Kingdom not found.',401);return p;}
 function unit(w,p,id){fail(!int(id,1,10000000),'Choose an army.');const a=w.armies.find(a=>a.id===id);fail(!a||a.owner!==p.id,'You can command only your own armies.',403);return a;}
 function province(w,i){fail(!int(i,0,map.length-1),'Choose a province.');return w.provinces[i];}
-function spend(p,gold=0,food=0){fail(p.gold<gold,'Not enough gold.');fail(p.food<food,'Not enough food.');p.gold-=gold;p.food-=food;}
+function spend(p,gold=0){fail(p.gold<gold,'Not enough gold.');p.gold-=gold;}
 export function route(w,a,target){const q=[[a.province]],seen=new Set([a.province]);for(let h=0;h<q.length;h++){const path=q[h],i=path.at(-1);if(i===target)return path;if(path.length-1>=a.moves||w.provinces[i].owner!==a.owner)continue;for(const n of map[i].neighbors)if(!seen.has(n)){seen.add(n);q.push([...path,n]);}}return null;}
 function retreat(w,i,newOwner,power){
  const old=w.provinces[i].owner,units=stationed(w,i);loss(w,units,Math.ceil(units.reduce((s,a)=>s+a.troops,0)*.4));
@@ -60,13 +65,17 @@ function retreat(w,i,newOwner,power){
 }
 function checkWinner(w){for(const p of w.players){p.eliminated=territories(w,p.id).length===0;if(p.eliminated)p.ready=false;}const alive=w.players.filter(p=>!p.eliminated),winner=alive.find(p=>territories(w,p.id).length>=worldRules(w).goal)||(alive.length===1?alive[0]:null);if(winner){w.winner=winner.id;w.phase='finished';record(w,`${winner.name} claims the imperial crown!`);}}
 export function advanceSeason(w){
- w.turn++;for(const a of w.armies)a.moves=3;
- for(const p of w.players){if(p.eliminated)continue;const lands=territories(w,p.id),gold=lands.reduce((s,i)=>s+26+w.provinces[i].market*20,0),harvest=lands.reduce((s,i)=>s+(map[i].terrain==='Farmland'?35:20)+w.provinces[i].farm*25,0),upkeep=Math.ceil(troops(w,p.id)/10)+lands.length*2;
- p.gold=Math.min(1e9,p.gold+gold+(w.turn%4===0?30+lands.length*5:0));p.food=Math.min(1e9,p.food+harvest-upkeep);p.ready=false;if(p.food<0){const lost=loss(w,w.armies.filter(a=>a.owner===p.id),-p.food*2);p.food=0;record(w,`${p.name} loses ${lost} troops to food shortages.`);}}
+ prepareSupply(w);w.turn++;for(const a of w.armies)a.moves=3;
+ for(const p of w.players){if(p.eliminated)continue;const lands=territories(w,p.id),gold=lands.reduce((s,i)=>s+26+w.provinces[i].market*20,0);
+ p.gold=Math.min(1e9,p.gold+gold+(w.turn%4===0?30+lands.length*5:0));p.ready=false;
+ for(const lost of supply.settle(w.provinces,map,p.id,w.armies.filter(a=>a.owner===p.id)))record(w,`${lost.name} loses ${lost.lost} troops to a local food shortage near ${map[lost.province].name}.`);
+ supply.sync(w.provinces,p.id,p);}
+ w.armies=w.armies.filter(a=>a.troops>0);
  for(const f of ['varyn','frost','sun']){const lands=territories(w,f);lands.forEach(i=>w.provinces[i].garrison=Math.min(100,w.provinces[i].garrison+3));if(random(w)>.55)continue;const targets=[...new Set(lands.flatMap(i=>map[i].neighbors))].filter(i=>w.provinces[i].owner==='free'||(w.turn>4&&w.players.some(p=>p.id===w.provinces[i].owner)));if(!targets.length)continue;const i=targets[Math.floor(random(w)*targets.length)],power=32+w.turn*2;if(w.provinces[i].owner==='free'){w.provinces[i].owner=f;w.provinces[i].garrison=30+Math.min(40,w.turn*2);record(w,`${f} annexes ${map[i].name}.`);}else if(defense(w,i)>=power){loss(w,stationed(w,i),Math.ceil(power*.12));record(w,`${f} is repelled at ${map[i].name}.`);}else{retreat(w,i,f,power);record(w,`${f} captures ${map[i].name}.`);}}
- record(w,'A new season begins. All kingdoms receive their income.');checkWinner(w);
+ syncSupply(w);record(w,'A new season begins. All kingdoms receive their income.');checkWinner(w);
 }
-export function applyAction(w,id,action,args={}){
+export function applyAction(w,id,action,args={}){prepareSupply(w);try{return performAction(w,id,action,args);}finally{syncSupply(w);}}
+function performAction(w,id,action,args={}){
  const p=player(w,id);fail(!args||typeof args!=='object'||Array.isArray(args),'Invalid order.');
  if(action==='start'){fail(w.host!==id,'Only the host can start the campaign.',403);fail(w.phase!=='lobby','The campaign has already started.',409);fail(w.players.length<worldRules(w).minPlayers,`Invite ${worldRules(w).minPlayers} players in total to start ${worldRules(w).title}.`);w.phase='playing';record(w,'The multiplayer campaign begins.');return;}
  fail(w.phase!=='playing','The campaign is not accepting orders.',409);fail(p.eliminated,'Your kingdom has fallen.',403);
@@ -79,7 +88,7 @@ export function applyAction(w,id,action,args={}){
  if(action==='reinforce'){fail(args.province!==a.province||w.provinces[a.province].owner!==id,'Reinforce the army where it is stationed.');spend(p,50);a.troops+=30;record(w,`${a.name} gains 30 troops.`);return;}
  if(action==='split'){fail(!int(args.count,10,a.troops-10),'Leave at least 10 troops in each army.');fail(w.armies.filter(a=>a.owner===id).length>=40,'You can field up to 40 armies.');a.troops-=args.count;const aid=w.nextArmyId++;w.armies.push({id:aid,owner:id,name:`Army ${aid}`,province:a.province,troops:args.count,moves:a.moves,color:armyColor(w,aid)});record(w,`${p.name} divides its forces at ${map[a.province].name}.`);return;}
  if(action==='merge'){const others=stationed(w,a.province).filter(b=>b.owner===id&&b.id!==a.id);fail(!others.length,'No other friendly armies are stationed here.');a.moves=Math.min(a.moves,...others.map(b=>b.moves));for(const b of others){a.troops+=b.troops;b.troops=0;}w.armies=w.armies.filter(b=>b.troops>0);record(w,`${p.name} combines armies at ${map[a.province].name}.`);return;}
- fail(action!=='march','Unknown order.');const i=args.target,s=province(w,i);fail(i===a.province,'Your army is already there.');fail(a.moves<=0,'This army has no moves remaining.');const path=route(w,a,i);fail(!path,'This province is outside your movement range.');const hostile=s.owner!==id,steps=path.length-1;fail(hostile&&a.troops<10,'At least 10 troops are needed to attack.');spend(p,0,steps*3+(hostile?12:0));a.moves-=steps;a.province=path.at(-2);
+ fail(action!=='march','Unknown order.');const i=args.target,s=province(w,i);fail(i===a.province,'Your army is already there.');fail(a.moves<=0,'This army has no moves remaining.');const path=route(w,a,i);fail(!path,'This province is outside your movement range.');const hostile=s.owner!==id,steps=path.length-1;fail(hostile&&a.troops<10,'At least 10 troops are needed to attack.');fail(!supply.spend(w.provinces,map,id,a.province,steps*3+(hostile?12:0)),'Not enough food in this army’s connected territory.');a.moves-=steps;a.province=path.at(-2);
  if(!hostile){a.province=i;record(w,`${p.name}: ${a.name} marches to ${map[i].name}.`);return;}
  const enemy=defense(w,i),strength=a.troops*(.85+random(w)*.3);
  if(strength>=enemy){const lost=Math.min(a.troops-1,Math.ceil(enemy*(.25+random(w)*.25)));a.troops-=lost;retreat(w,i,id,0);a.province=i;record(w,`${p.name} captures ${map[i].name} with ${a.name}, losing ${lost} troops.`);}else{const lost=Math.ceil(a.troops*(.3+random(w)*.2));a.troops-=lost;s.garrison=Math.max(10,s.garrison-Math.ceil(lost*.45));record(w,`${a.name} is repelled at ${map[i].name}, losing ${lost} troops.`);}
@@ -87,4 +96,4 @@ export function applyAction(w,id,action,args={}){
  // Eliminating an unready kingdom must not stall players who are already ready.
  if(w.phase==='playing'&&w.players.filter(p=>!p.eliminated).every(p=>p.ready))advanceSeason(w);
 }
-export function publicState(w,id){const me=player(w,id);return{code:w.code,mode:worldRules(w).id,modeTitle:worldRules(w).title,goal:worldRules(w).goal,minPlayers:worldRules(w).minPlayers,maxPlayers:worldRules(w).maxPlayers,startProvinces:worldRules(w).startProvinces,phase:w.phase,revision:w.revision,turn:w.turn,host:w.host,winner:w.winner,you:id,accountSaved:!!me.accountId,players:w.players.map(p=>({id:p.id,name:p.name,color:p.color,capital:p.capital,ready:p.ready,eliminated:p.eliminated,lands:territories(w,p.id).length,troops:troops(w,p.id)})),gold:me.gold,food:me.food,provinces:w.provinces,armies:w.armies,logs:w.logs};}
+export function publicState(w,id){prepareSupply(w);const me=player(w,id);return{code:w.code,mode:worldRules(w).id,modeTitle:worldRules(w).title,goal:worldRules(w).goal,minPlayers:worldRules(w).minPlayers,maxPlayers:worldRules(w).maxPlayers,startProvinces:worldRules(w).startProvinces,phase:w.phase,revision:w.revision,turn:w.turn,host:w.host,winner:w.winner,you:id,accountSaved:!!me.accountId,players:w.players.map(p=>({id:p.id,name:p.name,color:p.color,capital:p.capital,ready:p.ready,eliminated:p.eliminated,lands:territories(w,p.id).length,troops:troops(w,p.id)})),gold:me.gold,food:me.food,provinces:w.provinces.map(p=>{const {foodStock,...data}=p;return p.owner===id?{...data,foodStock}:data;}),armies:w.armies,logs:w.logs};}

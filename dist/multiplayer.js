@@ -50,7 +50,7 @@ function applyWorld(snapshot,force=false){
  multiplayer.snapshot=snapshot;const me=snapshot.players.find(p=>p.id===snapshot.you);
  FACTIONS.player={name:me.name,color:me.color};for(const p of snapshot.players)if(p.id!==me.id)FACTIONS[p.id]={name:p.name,color:p.color};
  const foreignStrength=new Map();for(const a of snapshot.armies)if(a.owner!==me.id)foreignStrength.set(a.province,(foreignStrength.get(a.province)||0)+a.troops);
- state={version:4,turn:snapshot.turn,gold:snapshot.gold,food:snapshot.food,seed:0,ended:true,nextArmyId:1,activeArmyId:previous,armies:snapshot.armies.filter(a=>a.owner===me.id).map(a=>({...a})),provinces:snapshot.provinces.map((p,i)=>({...p,owner:p.owner===me.id?'player':p.owner,garrison:p.garrison+(p.owner!==me.id?(foreignStrength.get(i)||0):0)})),logs:snapshot.logs};
+ state={version:4,supplyVersion:1,turn:snapshot.turn,gold:snapshot.gold,food:snapshot.food,seed:0,ended:true,nextArmyId:1,activeArmyId:previous,armies:snapshot.armies.filter(a=>a.owner===me.id).map(a=>({...a})),provinces:snapshot.provinces.map((p,i)=>({...p,owner:p.owner===me.id?'player':p.owner,garrison:p.garrison+(p.owner!==me.id?(foreignStrength.get(i)||0):0)})),logs:snapshot.logs};
  if(!state.armies.some(a=>a.id===state.activeArmyId))state.activeArmyId=state.armies[0]?.id??null;
  if(!had){selected=me.capital;camera={x:geometry[selected].x,y:geometry[selected].y};zoom=HOME_ZOOM;}
  render();

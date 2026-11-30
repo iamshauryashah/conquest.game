@@ -82,7 +82,8 @@ function marchOrder(target, army = activeArmy()) {
   if (!path) return { ok: false, reason: 'Out of range. March through your own provinces; hostile lands must be captured one at a time.' };
   const steps = path.length - 1, attack = state.provinces[target].owner !== 'player', food = steps * 3 + (attack ? 12 : 0);
   if (attack && army.troops < 10) return { ok: false, reason: 'This army needs at least 10 troops to attack.' };
-  if (state.food < food) return { ok: false, reason: `This order needs ${food} food. Wait for a harvest or expand your farms.` };
+  prepareLocalSupply();
+  if (selectedSupply(army).stock < food) return { ok: false, reason: `This order needs ${food} food. This army must draw it from its connected friendly land. Wait for a local harvest or reconnect the pocket.` };
   return { ok: true, path, steps, attack, food };
 }
 function chooseArmy(id) {
@@ -134,7 +135,7 @@ function mergeArmies() {
 function march(target) {
   const a = activeArmy(), order = marchOrder(target, a);
   if (!order.ok) return false;
-  state.food -= order.food; a.moves -= order.steps;
+  if(!ConquestSupply.spend(state.provinces,geometry,'player',a.province,order.food))return false;ConquestSupply.sync(state.provinces,'player',state); a.moves -= order.steps;
   // Transit happens even if the final assault fails.
   a.province = order.path[order.path.length - 2];
   if (!order.attack) {

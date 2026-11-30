@@ -75,3 +75,11 @@ Conquest uses the existing Shaurya's Websites authenticator and shared account w
 ### Established Empires
 
 Choose **Established Empires** in the Mode selector when creating a world. Exactly **3 players** are required. Each receives **300 connected provinces** on the 900-province map; there are no AI kingdoms. The first player to reach **372 provinces** wins. The mode and victory target save with the world. Existing worlds continue under their original Classic rules.
+
+### Connected food supply (all modes)
+
+Each army draws food only from adjacent, connected provinces belonging to its own country. Provinces hold local food stores; an encircled pocket keeps its own stores and harvest but cannot draw on distant friendly lands or enemy land. Marching and attacks also spend food from the army's connected territory.
+
+At each season's harvest, every pocket pays its province upkeep (2 food per province), then feeds its armies at 1 food per 10 troops, rounded up for the pocket. If it cannot feed everyone, all armies in that pocket lose troops proportionally until the survivors can be fed. Reconnecting friendly territory reconnects supplies. Select an army to see its local supply and next-season starvation warning.
+
+Older saves migrate their existing food reserves across currently owned provinces once; subsequent captures and encirclements keep stores local. The provisions header shows the total across the country, not the amount available to every individual army.
