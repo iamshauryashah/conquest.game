@@ -31,6 +31,10 @@ function renderMap(){
     market.innerHTML='<path d="M3 7v7h10V7" fill="#bd8954" stroke="#63482f"/><path d="M2 6l2-4h8l2 4v2H2z" fill="#f1d994" stroke="#63482f" stroke-linejoin="round"/><path d="M6 2L5 8h3V2zm4 0l1 6h3V6l-2-4z" fill="#af5545"/><path d="M2 11h12v3H2z" fill="#e5bb78" stroke="#63482f"/><circle cx="5" cy="10" r="1" fill="#bc5440"/><circle cx="10" cy="10" r="1" fill="#738544"/>';
     const farm=svg('symbol',{id:'farm-icon',viewBox:'0 0 16 16'},defs);
     farm.innerHTML='<path d="M1 4h14v11H1z" fill="#bba36a" stroke="#65563b"/><path d="M3 7h10M3 10h10M3 13h10" stroke="#6b8042" stroke-width="2"/><path d="M4 7V4m4 3V4m4 3V4M4 10V8m4 2V8m4 2V8M4 13v-2m4 2v-2m4 2v-2" stroke="#d9d482" stroke-width="1.2" stroke-linecap="round"/>';
+    const wall=svg('symbol',{id:'wall-icon',viewBox:'0 0 20 14'},defs);
+    wall.innerHTML='<path d="M1 13V3h3v3h3V3h3v3h3V3h3v3h3v7z" fill="#aaa99b" stroke="#4b514b" stroke-linejoin="round"/><path d="M1 9h18M5 6v3m8-3v3m-4 0v4m7-4v4" fill="none" stroke="#73796e"/><path d="M8 13V9a2 2 0 014 0v4" fill="#424c42"/>';
+    const strongWall=svg('symbol',{id:'strong-wall-icon',viewBox:'0 0 30 22'},defs);
+    strongWall.innerHTML='<path d="M2 21V2h3v3h3V2h3v7h8V2h3v3h3V2h3v19z" fill="#929c97" stroke="#343e3b" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 12V7h3v3h4V7h3v5" fill="#b6bcb1" stroke="#343e3b"/><path d="M2 8h8m10 0h8M2 13h26M2 17h26M6 8v5m18-5v5M5 17v4m20-4v4M10 13v4m10-4v4" stroke="#5a6862" fill="none"/><path d="M12 21v-6a3 3 0 016 0v6" fill="#29372f" stroke="#d1c9a8"/><path d="M14 15v6m2-6v6" stroke="#88907d"/><path d="M1 21h28" stroke="#343e3b" stroke-width="2"/>';
     const clip=svg('clipPath',{id:'continent'},defs);svg('path',{d:WORLD_MAP.outline},clip);
     svg('rect',{width:WORLD.width,height:WORLD.height,fill:'#a9c6c0'});
     svg('rect',{width:WORLD.width,height:WORLD.height,fill:'url(#waves)'});
@@ -61,7 +65,7 @@ function renderMap(){
     svg('path',{id:'selected-outline',fill:'none',stroke:'#fff0b9','stroke-width':4,'stroke-linejoin':'round',class:'deco'});
     mapBuilt=true;
   }
-  for(const p of geometry){const owner=state.provinces[p.id].owner,el=$('region-'+p.id);el.setAttribute('fill',FACTIONS[owner].color);el.setAttribute('aria-label',`${p.name}, ${FACTIONS[owner].name}, ${p.terrain}, ${state.provinces[p.id].market||0} markets, ${state.provinces[p.id].farm||0} farms`);el.setAttribute('tabindex',p.id===selected?0:-1);el.classList.toggle('selected',p.id===selected);$('label-'+p.id).classList.toggle('owned-label',owner==='player');}
+  for(const p of geometry){const owner=state.provinces[p.id].owner,el=$('region-'+p.id);el.setAttribute('fill',FACTIONS[owner].color);el.setAttribute('aria-label',`${p.name}, ${FACTIONS[owner].name}, ${p.terrain}, ${state.provinces[p.id].market||0} markets, ${state.provinces[p.id].farm||0} farms, level ${state.provinces[p.id].fort||0} defences`);el.setAttribute('tabindex',p.id===selected?0:-1);el.classList.toggle('selected',p.id===selected);$('label-'+p.id).classList.toggle('owned-label',owner==='player');}
   renderProvinceImprovements();
   let frontiers='',player='';for(const e of WORLD_MAP.edges){const a=state.provinces[e.a].owner,b=state.provinces[e.b].owner;if(a!==b){if(a!=='free'||b!=='free')frontiers+=e.d;if(a==='player'||b==='player')player+=e.d;}}
   $('empire-frontiers').setAttribute('d',frontiers);$('player-frontiers').setAttribute('d',player);$('selected-outline').setAttribute('d',geometry[selected].d);
@@ -71,13 +75,17 @@ function renderMap(){
 }
 function renderProvinceImprovements(){
   for(const p of geometry){
-    const province=state.provinces[p.id],markets=province.market||0,farms=province.farm||0;
-    const group=$('improvements-'+p.id),signature=markets+':'+farms;
+    const province=state.provinces[p.id],markets=province.market||0,farms=province.farm||0,fort=province.fort||0;
+    const group=$('improvements-'+p.id),signature=markets+':'+farms+':'+fort;
     // Most updates only move armies or change selection. Rebuild changed buildings only.
     if(group.improvementLevels===signature)continue;
     group.improvementLevels=signature;group.innerHTML='';
     for(const [type,count,y] of [['market',markets,0],['farm',farms,markets?16:0]]){
       for(let i=0;i<count;i++)svg('use',{href:'#'+type+'-icon',x:(i-(count-1)/2)*16-7,y,width:14,height:14,'data-building':type},group);
+    }
+    if(fort){
+      const strong=fort>=2,width=strong?30:20,height=strong?22:14;
+      svg('use',{href:strong?'#strong-wall-icon':'#wall-icon',x:-width/2,y:((markets?1:0)+(farms?1:0))*16,width,height,'data-building':'fort','data-level':fort},group);
     }
   }
 }
