@@ -4,6 +4,7 @@ import map from './topology.json' with { type: 'json' };
 export const TOPOLOGY=map;
 export class GameError extends Error { constructor(message,status=400){super(message);this.status=status;} }
 const fail=(condition,message,status=400)=>{if(condition)throw new GameError(message,status);};
+const FORT_COSTS=[60,80,150];
 const colors=['#78b894','#dca16d','#8eade0','#d58baa'];
 const armyColors=['#63c9bc','#eea15f','#9db5ff','#e985ac','#d3c960','#ae94dc','#83ca78','#e67765','#71bbdf','#dba9d7','#b9c792','#dbc19f'];
 const int=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
@@ -85,7 +86,7 @@ function performAction(w,id,action,args={}){
  if(action==='ready'){fail(typeof args.ready!=='boolean','Choose ready or not ready.');p.ready=args.ready;record(w,`${p.name} is ${p.ready?'ready for the next season':'issuing orders again'}.`);if(w.players.filter(p=>!p.eliminated).every(p=>p.ready))advanceSeason(w);return;}
  fail(p.ready,'Cancel ready before issuing more orders.',409);
  if(action==='raise'){const i=args.province,s=province(w,i);fail(s.owner!==id,'Raise armies only in your own provinces.',403);fail(w.armies.filter(a=>a.owner===id).length>=40,'You can field up to 40 armies.');spend(p,50);const aid=w.nextArmyId++;w.armies.push({id:aid,owner:id,name:`Army ${aid}`,province:i,troops:30,moves:0,color:armyColor(w,aid)});record(w,`${p.name} raises an army at ${map[i].name}.`);return;}
- if(action==='upgrade'){const s=province(w,args.province),costs={market:60,farm:55,fort:70};fail(typeof args.type!=='string'||!Object.hasOwn(costs,args.type),'Unknown upgrade.');const cost=costs[args.type];fail(s.owner!==id,'Develop only your own provinces.',403);fail(s[args.type]>=(args.type==='fort'?2:3),'This improvement is complete.');spend(p,cost);s[args.type]++;record(w,`${p.name} develops ${map[args.province].name}.`);return;}
+ if(action==='upgrade'){const s=province(w,args.province),costs={market:60,farm:55,fort:FORT_COSTS[s.fort]};fail(typeof args.type!=='string'||!Object.hasOwn(costs,args.type),'Unknown upgrade.');const cost=costs[args.type];fail(s.owner!==id,'Develop only your own provinces.',403);fail(s[args.type]>=3,'This improvement is complete.');spend(p,cost);s[args.type]++;record(w,`${p.name} develops ${map[args.province].name}.`);return;}
  const a=unit(w,p,args.armyId);
  if(action==='rename'){a.name=name(args.name,40);record(w,`${p.name} names an army ${a.name}.`);return;}
  if(action==='reinforce'){fail(args.province!==a.province||w.provinces[a.province].owner!==id,'Reinforce the army where it is stationed.');spend(p,50);a.troops+=30;record(w,`${a.name} gains 30 troops.`);return;}

@@ -1,6 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id), NS='http://www.w3.org/2000/svg';
 const FACTIONS={player:{name:'Kingdom of Alden',color:'#9caf83'},varyn:{name:'House Varyn',color:'#c39b85'},frost:{name:'Frosthold',color:'#b1adc3'},sun:{name:'Sunreach',color:'#d7c18b'},free:{name:'Free lands',color:'#d4cfb2'}};
+const FORT_COSTS=[60,80,150];
 const WORLD={width:WORLD_MAP.width,height:WORLD_MAP.height,goal:72};
 const geometry=WORLD_MAP.provinces;
 function startingOwner(p){return p.owner;}
@@ -41,6 +42,8 @@ function renderMap(){
     wall.innerHTML='<path d="M1 13V3h3v3h3V3h3v3h3V3h3v3h3v7z" fill="#aaa99b" stroke="#4b514b" stroke-linejoin="round"/><path d="M1 9h18M5 6v3m8-3v3m-4 0v4m7-4v4" fill="none" stroke="#73796e"/><path d="M8 13V9a2 2 0 014 0v4" fill="#424c42"/>';
     const strongWall=svg('symbol',{id:'strong-wall-icon',viewBox:'0 0 30 22'},defs);
     strongWall.innerHTML='<path d="M2 21V2h3v3h3V2h3v7h8V2h3v3h3V2h3v19z" fill="#929c97" stroke="#343e3b" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 12V7h3v3h4V7h3v5" fill="#b6bcb1" stroke="#343e3b"/><path d="M2 8h8m10 0h8M2 13h26M2 17h26M6 8v5m18-5v5M5 17v4m20-4v4M10 13v4m10-4v4" stroke="#5a6862" fill="none"/><path d="M12 21v-6a3 3 0 016 0v6" fill="#29372f" stroke="#d1c9a8"/><path d="M14 15v6m2-6v6" stroke="#88907d"/><path d="M1 21h28" stroke="#343e3b" stroke-width="2"/>';
+    const citadel=svg('symbol',{id:'citadel-wall-icon',viewBox:'0 0 40 28'},defs);
+    citadel.innerHTML='<path d="M2 27V5h3v3h3V5h3v7h5V2h3v3h3V2h3v10h4V5h3v3h3V5h3v22z" fill="#899792" stroke="#293d36" stroke-width="1.7" stroke-linejoin="round"/><path d="M11 17v-5h4v3h10v-3h4v5" fill="#c2c6b5" stroke="#293d36"/><path d="M2 12h9m18 0h9M2 19h36M2 23h36M6 12v7m28-7v7M8 23v4m24-4v4M12 19v4m16-4v4" stroke="#4f655b" fill="none"/><path d="M15 27v-7a5 5 0 0110 0v7" fill="#23372e" stroke="#ddd4ae" stroke-width="1.5"/><path d="M18 19v8m4-8v8M16 23h8" stroke="#a1a78e"/><path d="M18 10h4v4h-4zM5 14h3v3H5zm27 0h3v3h-3z" fill="#2e4538"/><path d="M1 27h38" stroke="#293d36" stroke-width="2"/>';
     const clip=svg('clipPath',{id:'continent'},defs);svg('path',{d:WORLD_MAP.outline},clip);
     svg('rect',{width:WORLD.width,height:WORLD.height,fill:'#a9c6c0'});
     svg('rect',{width:WORLD.width,height:WORLD.height,fill:'url(#waves)'});
@@ -97,19 +100,19 @@ function renderProvinceImprovements(){
     // Most updates only move armies or change selection. Rebuild changed buildings only.
     if(group.improvementLevels===signature)continue;
     group.improvementLevels=signature;group.innerHTML='';
-    const wallWidth=fort?(fort>=2?30:20):0,wallHeight=fort?(fort>=2?22:14):0;
+    const wallWidth=fort?(fort>=3?40:fort===2?30:20):0,wallHeight=fort?(fort>=3?28:fort===2?22:14):0;
     const rows=(markets?1:0)+(farms?1:0),rowHeight=rows?rows*16-2:0;
     const rowWidth=Math.max(markets,farms)*16-(rows?2:0),gap=fort&&rows?4:0;
-    // Reserve the level-two wall's space so upgrading never shrinks the group.
-    const wallSlotWidth=fort?30:0;
-    const width=wallSlotWidth+gap+rowWidth,height=Math.max(fort?22:0,rowHeight);
+    // Reserve the level-three wall's space so upgrading never shrinks the group.
+    const wallSlotWidth=fort?40:0;
+    const width=wallSlotWidth+gap+rowWidth,height=Math.max(fort?28:0,rowHeight);
     const scale=width?Math.min(1,provinceIconRadii[p.id]*.85/Math.hypot(width/2,height/2)):1;
     group.setAttribute('transform',`translate(${p.x} ${p.y}) scale(${scale})`);
     const rowCenter=(wallSlotWidth+gap)/2;
     for(const [type,count,y] of [['market',markets,-rowHeight/2],['farm',farms,-rowHeight/2+(markets?16:0)]]){
       for(let i=0;i<count;i++)svg('use',{href:'#'+type+'-icon',x:rowCenter+(i-(count-1)/2)*16-7,y,width:14,height:14,'data-building':type},group);
     }
-    if(fort)svg('use',{href:fort>=2?'#strong-wall-icon':'#wall-icon',x:-width/2+(wallSlotWidth-wallWidth)/2,y:-wallHeight/2,width:wallWidth,height:wallHeight,'data-building':'fort','data-level':fort},group);
+    if(fort)svg('use',{href:fort>=3?'#citadel-wall-icon':fort===2?'#strong-wall-icon':'#wall-icon',x:-width/2+(wallSlotWidth-wallWidth)/2,y:-wallHeight/2,width:wallWidth,height:wallHeight,'data-building':'fort','data-level':fort},group);
   }
 }
 function renderProvinceDefences(){
@@ -138,14 +141,14 @@ function renderProvince(){
     actions.append(actionButton('Raise new army here','30 troops · 50 gold',()=>raiseArmy(i),state.gold<50));
     actions.append(actionButton('Build market · '+s.market+'/3',s.market>=3?'Complete':'60 gold',()=>upgrade('market'),s.market>=3||state.gold<60));
     actions.append(actionButton('Expand farms · '+s.farm+'/3',s.farm>=3?'Complete':'55 gold',()=>upgrade('farm'),s.farm>=3||state.gold<55));
-    actions.append(actionButton('Raise defenses · '+s.fort+'/2',s.fort>=2?'Complete':'70 gold',()=>upgrade('fort'),s.fort>=2||state.gold<70));
-    $('provnote').textContent='New armies muster here and move next season. Reinforcements join only the selected army stationed here. Market: +20 gold · Farm: +25 food · Fort: +30% local defense.';
+    actions.append(actionButton('Raise defenses · '+s.fort+'/3',s.fort>=3?'Complete':FORT_COSTS[s.fort]+' gold · +'+((s.fort+1)*30)+'% defence',()=>upgrade('fort'),s.fort>=3||state.gold<FORT_COSTS[s.fort]));
+    $('provnote').textContent='New armies muster here and move next season. Reinforcements join only the selected army stationed here. Market: +20 gold · Farm: +25 food · Fort: +30% local defense per level, up to +90%.';
   }else $('provnote').textContent='Only the selected army fights. It must reach this border through friendly provinces, and it moves into the target only after victory.';
 }
 function upgrade(type){
   if(type==='recruit')return reinforceArmy();
-  const p=state.provinces[selected],costs={market:60,farm:55,fort:70},cost=costs[type];
-  if(!cost||p.owner!=='player'||state.gold<cost||p[type]>=(type==='fort'?2:3))return;
+  const p=state.provinces[selected],costs={market:60,farm:55,fort:FORT_COSTS[p.fort]},cost=costs[type];
+  if(!cost||p.owner!=='player'||state.gold<cost||p[type]>=3)return;
   state.gold-=cost;p[type]++;
   log(`${geometry[selected].name}: ${type==='market'?'a new market brings prosperity.':type==='farm'?'farmland expands to feed the realm.':'new fortifications protect the garrison and stationed armies.'}`);render();
 }
