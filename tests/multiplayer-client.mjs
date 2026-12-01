@@ -31,8 +31,18 @@ for(const [troops,color] of [[50,null],[51,'#43a047'],[100,'#43a047'],[101,'#fdd
   assert.equal(marker.getAttribute('style'),color?`stroke:${color};stroke-width:3.5`:null);
  }
 }
-await a.run('pollWorld()');
+await a.run('worldFetch(multiplayer.session).then(s=>applyWorld(s,true))');
 console.log('PASS: own and opposing army outlines agree at every troop threshold.');
+// The defence overlay is optional and uses the same effective defence for either viewer.
+for(const viewer of [a,b]){
+ assert.equal(viewer.get('province-defences').getAttribute('display'),'none');
+ viewer.get('show-defence').checked=true;viewer.get('show-defence').onchange();
+ assert.equal(viewer.get('province-defences').getAttribute('display'),'inline');
+ assert.equal(viewer.get('province-defences').children.length,900);
+ const snap=viewer.run('multiplayer.snapshot');
+ for(const kingdom of snap.players){const i=kingdom.capital,p=snap.provinces[i],terrain=viewer.run(`geometry[${i}].terrain`),factor=terrain==='Mountains'?1.55:terrain==='Hills'?1.2:terrain==='Forest'?1.15:1;const troops=snap.armies.filter(a=>a.province===i).reduce((sum,a)=>sum+a.troops,0);assert.equal(+viewer.get('defence-'+i).textContent,Math.round((p.garrison+troops)*factor*(1+p.fort*.3)));}
+ viewer.get('show-defence').checked=false;viewer.get('show-defence').onchange();assert.equal(viewer.get('province-defences').getAttribute('display'),'none');
+}
 // Orders update both independent clients through the actual UI handlers.
 const initialGold=a.run('state.gold');
 // Button handlers use addEventListener, so explicitly use the same public action function.

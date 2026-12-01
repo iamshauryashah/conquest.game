@@ -135,6 +135,10 @@ function mergeArmies() {
   for (const b of others) { a.troops += b.troops; b.troops = 0; }
   tidyArmies(); log(`Forces combine into ${a.name} at ${geometry[a.province].name}.`); render(); return true;
 }
+function captureProvince(province,owner){
+  const p=state.provinces[province];
+  if(p.owner!==owner){p.fort=Math.max(0,(p.fort||0)-1);p.owner=owner;}
+}
 function march(target) {
   const a = activeArmy(), order = marchOrder(target, a);
   if (!order.ok) return false;
@@ -150,7 +154,7 @@ function march(target) {
     if (strength >= enemy) {
       const loss = Math.min(a.troops - 1, Math.ceil(enemy * (.25 + rand() * .25)));
       a.troops -= loss; a.province = target;
-      state.provinces[target].owner = 'player'; state.provinces[target].garrison = 20;
+      captureProvince(target,'player'); state.provinces[target].garrison = 20;
       log(`${a.name} captures ${geometry[target].name}. ${loss} troops lost; ${a.moves} moves remain.`);
       toast(`${geometry[target].name} is yours. ${a.name}: ${a.moves} moves left.`);
     } else {
@@ -165,7 +169,7 @@ function march(target) {
 function localDefense(province) {
   const p = state.provinces[province], t = geometry[province].terrain;
   const factor = t === 'Mountains' ? 1.55 : t === 'Hills' ? 1.2 : t === 'Forest' ? 1.15 : 1;
-  return defense(province) + Math.round(armiesAt(province).reduce((sum, a) => sum + a.troops, 0) * factor * (1 + p.fort * .3));
+  return Math.round((p.garrison+armiesAt(province).reduce((sum,a)=>sum+a.troops,0))*factor*(1+p.fort*.3));
 }
 function invadeProvince(faction, target, power) {
   const p = state.provinces[target], stationed = armiesAt(target), strength = localDefense(target);
@@ -175,7 +179,7 @@ function invadeProvince(faction, target, power) {
     return false;
   }
   armyLosses(stationed, Math.ceil(stationed.reduce((sum, a) => sum + a.troops, 0) * .4));
-  p.owner = faction; p.garrison = Math.round(power * .55);
+  captureProvince(target,faction); p.garrison = Math.round(power * .55);
   const exits = geometry[target].neighbors.filter(n => state.provinces[n].owner === 'player').sort((a, b) => localDefense(b) - localDefense(a));
   for (const a of stationed.filter(a => a.troops > 0)) {
     if (exits.length) { a.province = exits[0]; a.moves = 0; log(`${a.name} retreats to ${geometry[a.province].name}; it must regroup until next season.`); }

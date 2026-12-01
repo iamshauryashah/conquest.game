@@ -60,3 +60,8 @@ run('state=initial();ensureArmyColors()');
 let before=creations;run('renderMap()');assert(creations-before<100);
 run('state=initial();for(let i=0;i<100;i++)endTurn()');assert(run('state.gold>=0&&state.food>=0&&totalTroops()>=0&&state.armies.every(a=>a.moves>=0&&a.moves<=3&&state.provinces[a.province].owner==="player")'));
 console.log('PASS: geography, independent multi-front armies, three-move limits, friendly pathfinding, enemy blocking, local recruitment/defense, split/merge safeguards, failed assaults, retreat/surrounding, starvation, v1-v4 saves, cached rendering and 100 seasons.');
+// Local captures use the same one-level damage rule as multiplayer.
+for(const fort of [0,1,2]){run(`state=initial();state.armies[0].troops=10000;var wallTarget=geometry[13].neighbors.find(n=>state.provinces[n].owner!=='player');state.provinces[wallTarget].garrison=1;state.provinces[wallTarget].fort=${fort};march(wallTarget)`);assert.equal(run("state.provinces[activeArmy().province].fort"),Math.max(0,fort-1));}
+run('state=initial();state.provinces[13].fort=2;invadeProvince("varyn",13,1)');assert.equal(run('state.provinces[13].fort'),2);
+run('invadeProvince("varyn",13,100000)');assert.equal(run('state.provinces[13].fort'),1);
+console.log('PASS: local capture wall downgrades, zero-level floor and repelled invasions.');

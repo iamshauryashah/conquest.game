@@ -57,11 +57,14 @@ function unit(w,p,id){fail(!int(id,1,10000000),'Choose an army.');const a=w.armi
 function province(w,i){fail(!int(i,0,map.length-1),'Choose a province.');return w.provinces[i];}
 function spend(p,gold=0){fail(p.gold<gold,'Not enough gold.');p.gold-=gold;}
 export function route(w,a,target){const q=[[a.province]],seen=new Set([a.province]);for(let h=0;h<q.length;h++){const path=q[h],i=path.at(-1);if(i===target)return path;if(path.length-1>=a.moves||w.provinces[i].owner!==a.owner)continue;for(const n of map[i].neighbors)if(!seen.has(n)){seen.add(n);q.push([...path,n]);}}return null;}
+function captureProvince(w,i,owner){
+ const p=w.provinces[i];if(p.owner!==owner){p.fort=Math.max(0,(p.fort||0)-1);p.owner=owner;}
+}
 function retreat(w,i,newOwner,power){
  const old=w.provinces[i].owner,units=stationed(w,i);loss(w,units,Math.ceil(units.reduce((s,a)=>s+a.troops,0)*.4));
  const exits=map[i].neighbors.filter(n=>w.provinces[n].owner===old).sort((a,b)=>defense(w,b)-defense(w,a));
  for(const a of units.filter(a=>a.troops>0))if(exits.length){a.province=exits[0];a.moves=0;record(w,`${a.name} retreats to ${map[a.province].name}.`);}else{a.troops=0;record(w,`${a.name} is surrounded and lost.`);}
- w.armies=w.armies.filter(a=>a.troops>0);w.provinces[i].owner=newOwner;w.provinces[i].garrison=Math.max(20,Math.round(power*.35));
+ w.armies=w.armies.filter(a=>a.troops>0);captureProvince(w,i,newOwner);w.provinces[i].garrison=Math.max(20,Math.round(power*.35));
 }
 function checkWinner(w){for(const p of w.players){p.eliminated=territories(w,p.id).length===0;if(p.eliminated)p.ready=false;}const alive=w.players.filter(p=>!p.eliminated),winner=alive.find(p=>territories(w,p.id).length>=worldRules(w).goal)||(alive.length===1?alive[0]:null);if(winner){w.winner=winner.id;w.phase='finished';record(w,`${winner.name} claims the imperial crown!`);}}
 export function advanceSeason(w){
@@ -71,7 +74,7 @@ export function advanceSeason(w){
  for(const lost of supply.settle(w.provinces,map,p.id,w.armies.filter(a=>a.owner===p.id)))record(w,`${lost.name} loses ${lost.lost} troops to a local food shortage near ${map[lost.province].name}.`);
  supply.sync(w.provinces,p.id,p);}
  w.armies=w.armies.filter(a=>a.troops>0);
- for(const f of ['varyn','frost','sun']){const lands=territories(w,f);lands.forEach(i=>w.provinces[i].garrison=Math.min(100,w.provinces[i].garrison+3));if(random(w)>.55)continue;const targets=[...new Set(lands.flatMap(i=>map[i].neighbors))].filter(i=>w.provinces[i].owner==='free'||(w.turn>4&&w.players.some(p=>p.id===w.provinces[i].owner)));if(!targets.length)continue;const i=targets[Math.floor(random(w)*targets.length)],power=32+w.turn*2;if(w.provinces[i].owner==='free'){w.provinces[i].owner=f;w.provinces[i].garrison=30+Math.min(40,w.turn*2);record(w,`${f} annexes ${map[i].name}.`);}else if(defense(w,i)>=power){loss(w,stationed(w,i),Math.ceil(power*.12));record(w,`${f} is repelled at ${map[i].name}.`);}else{retreat(w,i,f,power);record(w,`${f} captures ${map[i].name}.`);}}
+ for(const f of ['varyn','frost','sun']){const lands=territories(w,f);lands.forEach(i=>w.provinces[i].garrison=Math.min(100,w.provinces[i].garrison+3));if(random(w)>.55)continue;const targets=[...new Set(lands.flatMap(i=>map[i].neighbors))].filter(i=>w.provinces[i].owner==='free'||(w.turn>4&&w.players.some(p=>p.id===w.provinces[i].owner)));if(!targets.length)continue;const i=targets[Math.floor(random(w)*targets.length)],power=32+w.turn*2;if(w.provinces[i].owner==='free'){captureProvince(w,i,f);w.provinces[i].garrison=30+Math.min(40,w.turn*2);record(w,`${f} annexes ${map[i].name}.`);}else if(defense(w,i)>=power){loss(w,stationed(w,i),Math.ceil(power*.12));record(w,`${f} is repelled at ${map[i].name}.`);}else{retreat(w,i,f,power);record(w,`${f} captures ${map[i].name}.`);}}
  syncSupply(w);record(w,'A new season begins. All kingdoms receive their income.');checkWinner(w);
 }
 export function applyAction(w,id,action,args={}){prepareSupply(w);try{return performAction(w,id,action,args);}finally{syncSupply(w);}}

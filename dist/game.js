@@ -5,7 +5,7 @@ const WORLD={width:WORLD_MAP.width,height:WORLD_MAP.height,goal:72};
 const geometry=WORLD_MAP.provinces;
 function startingOwner(p){return p.owner;}
 const HOME_ZOOM=3;
-let state,selected=13,zoom=HOME_ZOOM,camera={x:geometry[13].x,y:geometry[13].y},toastTimer,drag=null,suppressClick=false,mapBuilt=false;
+let state,selected=13,zoom=HOME_ZOOM,camera={x:geometry[13].x,y:geometry[13].y},toastTimer,drag=null,suppressClick=false,mapBuilt=false,showDefence=false;
 function initial(){return{version:4,turn:0,gold:180,food:150,armies:[{id:1,name:"Royal Army",province:13,troops:90,moves:ARMY_MOVES}],activeArmyId:1,nextArmyId:2,ended:false,seed:9328,provinces:geometry.map((p,i)=>({owner:startingOwner(p,i),garrison:[13,19].includes(i)?25:25+(i*17%35),market:0,farm:0,fort:0})),logs:[{turn:0,text:'Your banner rises over Alden. A new kingdom is born.'},{turn:0,text:'Your council advises securing the neighboring free lands.'}]};}
 function rand(){state.seed=(Math.imul(state.seed,1664525)+1013904223)>>>0;return state.seed/4294967296;}
 function owned(){return state.provinces.map((p,i)=>p.owner==='player'?i:-1).filter(i=>i>=0);}
@@ -61,12 +61,14 @@ function renderMap(){
     }
     const improvements=svg('g',{id:'province-improvements',class:'deco','aria-hidden':'true'});
     for(const p of geometry)svg('g',{id:'improvements-'+p.id,transform:`translate(${p.x} ${p.y})`},improvements);
+    const defences=svg('g',{id:'province-defences',class:'deco','aria-hidden':'true',display:'none'});
+    for(const p of geometry)svg('text',{id:'defence-'+p.id,x:p.x,y:p.y+28,class:'map-defence'},defences);
     svg('g',{id:'empire-labels',class:'deco'});
     svg('path',{id:'selected-outline',fill:'none',stroke:'#fff0b9','stroke-width':4,'stroke-linejoin':'round',class:'deco'});
     mapBuilt=true;
   }
   for(const p of geometry){const owner=state.provinces[p.id].owner,el=$('region-'+p.id);el.setAttribute('fill',FACTIONS[owner].color);el.setAttribute('aria-label',`${p.name}, ${FACTIONS[owner].name}, ${p.terrain}, ${state.provinces[p.id].market||0} markets, ${state.provinces[p.id].farm||0} farms, level ${state.provinces[p.id].fort||0} defences`);el.setAttribute('tabindex',p.id===selected?0:-1);el.classList.toggle('selected',p.id===selected);$('label-'+p.id).classList.toggle('owned-label',owner==='player');$('label-'+p.id).setAttribute('y',p.y-24);}
-  renderProvinceImprovements();
+  renderProvinceImprovements();renderProvinceDefences();
   let frontiers='',player='';for(const e of WORLD_MAP.edges){const a=state.provinces[e.a].owner,b=state.provinces[e.b].owner;if(a!==b){if(a!=='free'||b!=='free')frontiers+=e.d;if(a==='player'||b==='player')player+=e.d;}}
   $('empire-frontiers').setAttribute('d',frontiers);$('player-frontiers').setAttribute('d',player);$('selected-outline').setAttribute('d',geometry[selected].d);
   const labels=$('empire-labels');labels.innerHTML='';
@@ -104,6 +106,12 @@ function renderProvinceImprovements(){
     if(fort)svg('use',{href:fort>=2?'#strong-wall-icon':'#wall-icon',x:-width/2+(wallSlotWidth-wallWidth)/2,y:-wallHeight/2,width:wallWidth,height:wallHeight,'data-building':'fort','data-level':fort},group);
   }
 }
+function renderProvinceDefences(){
+  $('province-defences').setAttribute('display',showDefence?'inline':'none');
+  if(!showDefence)return;
+  for(const p of geometry)$('defence-'+p.id).textContent=state.provinces[p.id].owner==='player'?localDefense(p.id):defense(p.id);
+}
+$('show-defence').onchange=()=>{showDefence=$('show-defence').checked;renderProvinceDefences();};
 function select(i){selected=i;$('maphint').textContent=geometry[i].name+' · '+geometry[i].terrain;renderMap();renderProvince();}
 function actionButton(label,cost,fn,disabled=false,primary=false){let b=document.createElement('button');b.className='action'+(primary?' primary':'');b.innerHTML=`<span>${escapeHTML(label)}</span><small>${escapeHTML(cost)}</small>`;b.disabled=disabled;b.addEventListener('click',fn);return b;}
 function renderProvince(){
@@ -151,7 +159,7 @@ function endTurn(){
     if(!targets.length)continue;
     const target=targets[Math.floor(rand()*targets.length)],p=state.provinces[target];
     if(p.owner==='player')invadeProvince(f,target,32+state.turn*2);
-    else{p.owner=f;p.garrison=30+Math.min(40,state.turn*2);log(`${FACTIONS[f].name} annexed ${geometry[target].name}.`);}
+    else{captureProvince(target,f);p.garrison=30+Math.min(40,state.turn*2);log(`${FACTIONS[f].name} annexed ${geometry[target].name}.`);}
   }
   if(state.turn%4===0){const bonus=30+owned().length*5;state.gold+=bonus;log(`The spring fair adds ${bonus} gold to the treasury.`);}
   tidyArmies();render();checkEnd();toast(`A new season begins: ${date()}. Army movement restored.`);
@@ -159,7 +167,7 @@ function endTurn(){
 function showModal(html){$('modalbody').innerHTML=html;$('modal').showModal();}
 function checkEnd(){let n=owned().length;if(n>=WORLD.goal&&!state.ended){state.ended=true;save();showModal('<span class="eyebrow">THE CROWN IS YOURS</span><h2>Long live the emperor.</h2><p>From two humble provinces, you have united seventy-two lands beneath one banner. Your kingdom is now an empire.</p><p>Your reign took '+(state.turn+1)+' seasons. Continue to unite all 900 provinces, or begin a new campaign.</p><button class="primary" onclick="document.getElementById(\'modal\').close()">Continue your reign →</button>');}if(n===0){showModal('<h2>The last banner falls.</h2><p>Your lands have been conquered. The royal chronicles will remember your ambition. A new kingdom awaits.</p><button class="primary" onclick="resetGame()">Begin again →</button>');}}
 function resetGame(){state=initial();selected=13;zoom=HOME_ZOOM;camera={x:geometry[13].x,y:geometry[13].y};$('modal').close();render();toast('A new chapter begins in Alden.');}
-$('help').onclick=()=>showModal('<span class="eyebrow">THE ROYAL FIELD GUIDE</span><h2>Command your campaigns.</h2><p>Unite <b>72 provinces</b> to become emperor.</p><ul><li><b>Choose an army</b> in Your armies, then select a province. Its flag shows its actual location; highlighted borders show where it can reach.</li><li><b>Every army has 3 province moves per season.</b> Friendly lands can be crossed. Hostile provinces must be captured before you can cross them. Separate armies can fight on different fronts in the same season.</li><li><b>Marching costs food:</b> 3 per province, plus 12 for an attack. The route preview shows the full cost. Failed assaults also consume moves, and survivors remain in the last friendly province.</li><li><b>Build your forces:</b> split an army into two with at least 10 troops each, or raise 30 troops as a new army in any owned province for 50 gold. New armies move next season. Reinforce the selected army only where it is stationed. Splitting preserves remaining moves; merging uses the lowest movement allowance.</li><li><b>Defend locally:</b> only garrisons and armies stationed in a province defend it. Defeated armies retreat to an adjacent friendly province and regroup until next season; surrounded armies are lost.</li><li><b>End the season</b> to restore movement and collect income. Armies share stored food and harvest only through connected provinces of their own country. Encircled pockets feed themselves. Shortages reduce every army proportionally until the remaining troops can be fed. Rival invasions begin in season six.</li><li><b>Explore:</b> drag or use the map navigation controls. + / − zoom, the compass shows the world, and the castle returns to your kingdom.</li></ul><p>Your armies, positions, and remaining moves save automatically in this browser.</p><button class="primary" onclick="document.getElementById(\'modal\').close()">Return to the realm</button>');
+$('help').onclick=()=>showModal('<span class="eyebrow">THE ROYAL FIELD GUIDE</span><h2>Command your campaigns.</h2><p>Unite <b>72 provinces</b> to become emperor.</p><ul><li><b>Choose an army</b> in Your armies, then select a province. Its flag shows its actual location; highlighted borders show where it can reach.</li><li><b>Every army has 3 province moves per season.</b> Friendly lands can be crossed. Hostile provinces must be captured before you can cross them. Separate armies can fight on different fronts in the same season.</li><li><b>Marching costs food:</b> 3 per province, plus 12 for an attack. The route preview shows the full cost. Failed assaults also consume moves, and survivors remain in the last friendly province.</li><li><b>Build your forces:</b> split an army into two with at least 10 troops each, or raise 30 troops as a new army in any owned province for 50 gold. New armies move next season. Reinforce the selected army only where it is stationed. Splitting preserves remaining moves; merging uses the lowest movement allowance.</li><li><b>Defend locally:</b> only garrisons and armies stationed in a province defend it. Defeated armies retreat to an adjacent friendly province and regroup until next season; surrounded armies are lost. Captured walls lose one level.</li><li><b>End the season</b> to restore movement and collect income. Armies share stored food and harvest only through connected provinces of their own country. Encircled pockets feed themselves. Shortages reduce every army proportionally until the remaining troops can be fed. Rival invasions begin in season six.</li><li><b>Explore:</b> drag or use the map navigation controls. + / − zoom, the compass shows the world, and the castle returns to your kingdom.</li></ul><p>Your armies, positions, and remaining moves save automatically in this browser.</p><button class="primary" onclick="document.getElementById(\'modal\').close()">Return to the realm</button>');
 $('split-army').onclick=openSplitArmy;$('merge-armies').onclick=mergeArmies;
 $('newgame').onclick=()=>showModal('<h2>A new beginning?</h2><p>Starting a new campaign will replace your current progress.</p><button class="primary" onclick="resetGame()">Start new campaign</button>');$('closemodal').onclick=()=>$('modal').close();$('endturn').onclick=endTurn;$('zoomin').onclick=()=>changeZoom(1.25);$('zoomout').onclick=()=>changeZoom(.8);$('resetview').onclick=()=>{zoom=1;camera={x:WORLD.width/2,y:WORLD.height/2};updateCamera();};
 $('homemap').onclick=()=>{let id=owned().includes(13)?13:owned()[0]??13;zoom=HOME_ZOOM;camera={x:geometry[id].x,y:geometry[id].y};updateCamera();};
