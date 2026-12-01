@@ -23,6 +23,16 @@ await b.get('multiplayer-button').onclick();b.get('kingdom-name').value='Souther
 await a.run('pollWorld()');assert.equal(a.get('start-world').disabled,false);await a.get('start-world').onclick();await b.run('pollWorld()');assert.equal(a.run('multiplayer.snapshot.phase'),'playing');assert.equal(b.run('multiplayer.snapshot.phase'),'playing');assert.equal(a.get('endturn').disabled,false);assert.equal(b.get('endturn').disabled,false);
 assert.equal(a.document.querySelectorAll('.world-player').length,2);assert.equal(a.document.querySelector('.kingdom h2').textContent,'North & <Crown>');assert(!a.get('world-players').querySelector('crown'));
 assert(a.run('state.armies.every(a=>a.owner===multiplayer.snapshot.you)'));assert(b.run('state.armies.every(a=>a.owner===multiplayer.snapshot.you)'));
+// Every country's army marker uses the same strict troop-count thresholds.
+for(const [troops,color] of [[50,null],[51,'#43a047'],[100,'#43a047'],[101,'#fdd835'],[300,'#fdd835'],[301,'#e53935'],[500,'#e53935'],[501,'#000000']]){
+ a.run(`state.armies[0].troops=${troops};multiplayer.snapshot.armies.find(a=>a.owner!==multiplayer.snapshot.you).troops=${troops};renderArmyMap()`);
+ for(const selector of ['.army-marker:not(.rival-army) .army-token','.rival-army .army-token']){
+  const marker=a.get('army-map-layer').querySelector(selector);assert(marker);
+  assert.equal(marker.getAttribute('style'),color?`stroke:${color};stroke-width:3.5`:null);
+ }
+}
+await a.run('pollWorld()');
+console.log('PASS: own and opposing army outlines agree at every troop threshold.');
 // Orders update both independent clients through the actual UI handlers.
 const initialGold=a.run('state.gold');
 // Button handlers use addEventListener, so explicitly use the same public action function.

@@ -113,7 +113,9 @@ renderArmyMap=function(){
  localGame.renderArmyMap();const snap=multiplayer.snapshot;if(!snap)return;const layer=$('army-map-layer');
  for(const a of snap.armies.filter(a=>a.owner!==snap.you)){
   const p=geometry[a.province],kingdom=snap.players.find(p=>p.id===a.owner);const g=svg('g',{class:'army-marker rival-army',role:'button',tabindex:0,'aria-label':`${kingdom.name}: ${a.name} at ${p.name}, ${a.troops} troops`,style:'--army-color:'+a.color+';--kingdom-color:'+kingdom.color},layer);
-  svg('path',{d:`M${p.x},${p.y-32}l14,14 -14,14 -14,-14Z`,class:'army-token'},g);const t=svg('text',{x:p.x,y:p.y-12,class:'army-symbol'},g);t.textContent='⚑';const title=svg('title',{},g);title.textContent=`${kingdom.name} · ${a.name} · ${a.troops} troops`;const inspect=()=>{if(!suppressClick)select(a.province);};g.addEventListener('click',inspect);g.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();inspect();}});
+  $('label-'+a.province).setAttribute('y',p.y-64);
+  const strengthOutline=armyStrengthOutline(a.troops);
+  svg('path',{d:`M${p.x},${p.y-44}l14,14 -14,14 -14,-14Z`,class:'army-token',...(strengthOutline?{style:`stroke:${strengthOutline};stroke-width:3.5`}:{})},g);const t=svg('text',{x:p.x,y:p.y-24,class:'army-symbol'},g);t.textContent='⚑';const title=svg('title',{},g);title.textContent=`${kingdom.name} · ${a.name} · ${a.troops} troops`;const inspect=()=>{if(!suppressClick)select(a.province);};g.addEventListener('click',inspect);g.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();inspect();}});
  }
 };
 $('multiplayer-button').onclick=openMultiplayer;$('endturn').onclick=()=>endTurn();$('merge-armies').onclick=()=>mergeArmies();$('start-world').onclick=()=>sendWorldOrder('start');$('retry-order').onclick=()=>sendWorldOrder('',{},true);$('leave-world').onclick=leaveWorld;$('my-account-worlds').onclick=openAccountWorlds;

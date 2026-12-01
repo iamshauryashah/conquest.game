@@ -8,6 +8,9 @@ function colorForIndex(index) {
   return '#' + [0,8,4].map(n => { const k=(n+hue/30)%12; return Math.round(255*(lightness-a*Math.max(-1,Math.min(k-3,9-k,1)))).toString(16).padStart(2,'0'); }).join('');
 }
 function armyColor(army) { return /^#[0-9a-f]{6}$/i.test(army?.color || '') ? army.color : colorForIndex(Math.max(0,(army?.id || 1)-1)); }
+function armyStrengthOutline(troops) {
+  return troops>500?'#000000':troops>300?'#e53935':troops>100?'#fdd835':troops>50?'#43a047':null;
+}
 function nextArmyColor(id) {
   const used = new Set(state.armies.filter(a=>/^#[0-9a-f]{6}$/i.test(a.color || '')).map(a=>a.color.toLowerCase()));
   let index = Math.max(0,id-1), color = colorForIndex(index);
@@ -216,13 +219,14 @@ function renderArmyMap() {
   for (const army of state.armies) { if (!groups.has(army.province)) groups.set(army.province, []); groups.get(army.province).push(army); }
   for (const [province, list] of groups) {
     const p = geometry[province];
+    $('label-'+province).setAttribute('y',p.y-64-Math.floor((list.length-1)/4)*39);
     list.forEach((army,index) => {
       const row=Math.floor(index/4), rowSize=Math.min(4,list.length-row*4);
-      const x=p.x+(index%4-(rowSize-1)/2)*32, y=p.y-17-row*39;
+      const x=p.x+(index%4-(rowSize-1)/2)*32, y=p.y-29-row*39;
       const focused=army.id===a?.id;
       const g=svg('g',{class:'army-marker'+(focused?' focused':''),role:'button',tabindex:0,'aria-label':`Select ${army.name} at ${p.name}, ${army.troops} troops`,style:'--army-color:'+armyColor(army),'data-army-id':army.id},layer);
       const title=svg('title',{},g);title.textContent=`${army.name}: ${army.troops} troops, ${army.moves} moves`;
-      const strengthOutline=army.troops>500?'#000000':army.troops>300?'#e53935':army.troops>100?'#fdd835':army.troops>50?'#43a047':null;
+      const strengthOutline=armyStrengthOutline(army.troops);
       svg('circle',{cx:x,cy:y,r:13,class:'army-token',...(strengthOutline?{style:`stroke:${strengthOutline};stroke-width:3.5`}:{})},g);
       const flag=svg('text',{x,y:y+6,class:'army-symbol'},g);flag.textContent='⚑';
       const count=svg('text',{x,y:y-19,class:'army-strength'},g);count.textContent=army.troops;
