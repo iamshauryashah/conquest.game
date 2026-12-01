@@ -18,3 +18,5 @@
 .rival-army .army-token{stroke:var(--kingdom-color,#4b2821);stroke-width:4}
 
 .maptoolbar,.maptools{flex-wrap:wrap;gap:8px}.defence-toggle{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;letter-spacing:0;font-size:12px;cursor:pointer}.defence-toggle input{accent-color:var(--gold)}.map-defence{font:bold 13px Arial;text-anchor:middle;fill:#243a25;paint-order:stroke;stroke:#f4efcf;stroke-width:3.5px;stroke-linejoin:round;pointer-events:none}
+
+.chronicle{min-width:0}#logs{max-height:160px;overflow-y:auto;scrollbar-gutter:stable;padding-right:8px;scrollbar-color:#7b8d67 #1b2823}#logs:focus-visible{outline:2px solid var(--gold);outline-offset:4px;border-radius:3px}#logs .log span{min-width:0;overflow-wrap:anywhere}
