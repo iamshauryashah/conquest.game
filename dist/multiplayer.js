@@ -1,7 +1,7 @@
 'use strict';
 // Shared worlds use server-validated orders; local campaigns keep their existing rules and saves.
 const multiplayer={session:null,snapshot:null,busy:false,pending:null,timer:null,polling:false};
-const localGame={render,save,march,raiseArmy,reinforceArmy,splitArmy,mergeArmies,renameArmy,upgrade,endTurn,resetGame,renderArmyMap};
+const localGame={render,save,march,raiseArmy,reinforceArmy,splitArmy,mergeArmies,renameArmy,setArmyColor,upgrade,endTurn,resetGame,renderArmyMap};
 const originalFaction={...FACTIONS.player};
 let worldAttempt=null,accountEpoch=0,observedUser;
 function worldCode(){const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';return Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n%alphabet.length]).join('');}
@@ -61,11 +61,12 @@ function decorateWorld(){
  document.querySelector('.kingdom p').textContent=`Reach ${goal} provinces to claim the imperial crown.`;
  $('online-world').hidden=false;$('world-code-display').textContent=me.name;
  $('world-status').textContent=multiplayer.pending?'Order unconfirmed. Retry it to reconnect.':snap.phase==='lobby'?`${snap.modeTitle||'Classic'} · ${snap.players.length}/${snap.maxPlayers||4} players · Invite your friends`:snap.phase==='finished'?`${snap.players.find(p=>p.id===snap.winner)?.name||'A kingdom'} wins the crown!`:me.eliminated?'Your kingdom has fallen · Spectating':me.ready?'Ready · Waiting for the other kingdoms':'Campaign in progress';
- $('world-players').innerHTML=snap.players.map(p=>`<div class="world-player" style="--kingdom-color:${p.color}"><strong>${escapeHTML(p.name)}${p.id===snap.you?' (you)':''}</strong><span>${p.lands} provinces · ${p.troops} troops</span><small>${p.eliminated?'Fallen':snap.phase==='lobby'?(p.id===snap.host?'Host':'Joined'):p.ready?'Ready':'Issuing orders'}</small></div>`).join('');
+ const contenders=snap.players.filter(p=>!p.eliminated),mostLand=Math.max(0,...contenders.map(p=>p.lands)),leaders=contenders.filter(p=>p.lands===mostLand);
+ $('world-players').innerHTML=snap.players.map(p=>`<div class="world-player${snap.phase!=='lobby'&&(snap.winner?p.id===snap.winner:leaders.some(l=>l.id===p.id))?' leading':''}" style="--kingdom-color:${p.color}"><strong>${escapeHTML(p.name)}${p.id===snap.you?' (you)':''}</strong><span>${p.lands} provinces · ${p.troops} troops</span><small>${snap.phase!=='lobby'&&(snap.winner?p.id===snap.winner:leaders.some(l=>l.id===p.id))?(snap.winner?'♛ Winner · ':leaders.length>1?'♛ Joint lead · ':'♛ Leading · '):''}${p.eliminated?'Fallen':snap.phase==='lobby'?(p.id===snap.host?'Host':'Joined'):p.ready?'Ready':'Issuing orders'}</small></div>`).join('');
  $('start-world').hidden=snap.phase!=='lobby'||snap.host!==snap.you;$('start-world').disabled=snap.players.length<minPlayers||multiplayer.busy;
  $('retry-order').hidden=!multiplayer.pending;$('retry-order').disabled=multiplayer.busy;
  const blocked=multiplayer.busy||!!multiplayer.pending||snap.phase!=='playing'||me.ready||me.eliminated;
- for(const b of document.querySelectorAll('#actions button,#march-panel button,#split-army,#merge-armies,.army-rename'))if(blocked)b.disabled=true;
+ for(const b of document.querySelectorAll('#actions button,#march-panel button,#split-army,#merge-armies,.army-rename,.army-color-button'))if(blocked)b.disabled=true;
  $('endturn').textContent=me.ready?'Cancel ready':'Ready for next season';$('endturn').disabled=multiplayer.busy||!!multiplayer.pending||snap.phase!=='playing'||me.eliminated;
  $('savebadge').textContent=multiplayer.pending?'ORDER PENDING':'WORLD SYNCED';$('newgame').disabled=true;
  document.querySelector('.kingdom h2').textContent=me.name;document.querySelector('.campaignbar .eyebrow').textContent='MULTIPLAYER · '+(snap.modeTitle||'Classic');document.querySelector('.campaignbar h1').textContent=snap.mode==='established-empires'?'Three empires. One crown.':'A small kingdom. A great ambition.';document.querySelector('.campaignbar p').textContent=snap.mode==='established-empires'?'Begin with 300 provinces. Reach 372 to claim the crown.':'Build your lands. Rally your banners. Claim the crown.';
@@ -105,6 +106,7 @@ raiseArmy=function(province=selected){return multiplayer.session?sendWorldOrder(
 reinforceArmy=function(){return multiplayer.session?sendWorldOrder('reinforce',{armyId:activeArmy()?.id,province:selected}):localGame.reinforceArmy();};
 splitArmy=function(count){return multiplayer.session?sendWorldOrder('split',{armyId:activeArmy()?.id,count}):localGame.splitArmy(count);};
 mergeArmies=function(){return multiplayer.session?sendWorldOrder('merge',{armyId:activeArmy()?.id}):localGame.mergeArmies();};
+setArmyColor=function(id,color){return multiplayer.session?sendWorldOrder('color',{armyId:id,color}):localGame.setArmyColor(id,color);};
 renameArmy=function(id,name){return multiplayer.session?sendWorldOrder('rename',{armyId:id,name}):localGame.renameArmy(id,name);};
 upgrade=function(type){return multiplayer.session?sendWorldOrder('upgrade',{province:selected,type}):localGame.upgrade(type);};
 endTurn=function(){return multiplayer.session?sendWorldOrder('ready',{ready:!multiplayer.snapshot.players.find(p=>p.id===multiplayer.snapshot.you).ready}):localGame.endTurn();};
