@@ -80,7 +80,7 @@ Conquest uses the existing Shaurya's Websites authenticator and shared account w
 
 ### Established Empires
 
-Choose **Established Empires** in the Mode selector when creating a world. Exactly **3 players** are required. Each receives **300 connected provinces** on the 900-province map; there are no AI kingdoms. The first player to reach **372 provinces** wins. The mode and victory target save with the world. Existing worlds continue under their original Classic rules.
+Choose **Established Empires** in the Mode selector when creating a world. Exactly **3 players** are required. Each receives **300 connected provinces** on the 900-province map; there are no AI kingdoms. The first player to reach **372 provinces** wins. New empires start with **6 level-one farms, 6 level-one markets, 3 armies of 150 troops, 1,200 gold, and 2,000 provisions**. Settlements are spread through the realm; one army starts at the capital and two on distinct frontier provinces, all with three moves. Provisions use the normal connected-territory supply system. The starting package is saved when the world is created, so existing campaigns and older lobbies retain their original resources; reconnecting never grants it again. The mode and victory target save with the world. Existing worlds keep their saved mode and starting conditions.
 
 ### Connected food supply (all modes)
 

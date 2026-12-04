@@ -38,8 +38,9 @@ for(const mode of ['classic','established-empires'])test(mode+': own army colors
  const saved=JSON.parse(JSON.stringify(w));assert.equal(publicState(saved,'p1').armies.find(x=>x.id===a.id).color,'#ab12cd');
  for(const color of [null,'red','#123','url(x)','#123456;display:none'])throws(()=>applyAction(w,'p1','color',{armyId:a.id,color}),400);
  throws(()=>applyAction(w,'p1','color',{armyId:b.id,color:'#123456'}),403);
- applyAction(w,'p1','split',{armyId:a.id,count:30});assert.equal(w.armies.at(-1).name,'Army 1');
- applyAction(w,'p2','split',{armyId:b.id,count:30});assert.equal(w.armies.at(-1).name,'Army 1');
- applyAction(w,'p1','raise',{province:a.province});assert.equal(w.armies.at(-1).name,'Army 2');
+ const firstNumber=mode==='established-empires'?3:1;
+ applyAction(w,'p1','split',{armyId:a.id,count:30});assert.equal(w.armies.at(-1).name,`Army ${firstNumber}`);
+ applyAction(w,'p2','split',{armyId:b.id,count:30});assert.equal(w.armies.at(-1).name,`Army ${firstNumber}`);
+ applyAction(w,'p1','raise',{province:a.province});assert.equal(w.armies.at(-1).name,`Army ${firstNumber+1}`);
  applyAction(w,'p1','ready',{ready:true});throws(()=>applyAction(w,'p1','color',{armyId:a.id,color:'#123456'}),409);
 });

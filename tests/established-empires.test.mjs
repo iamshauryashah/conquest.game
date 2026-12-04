@@ -21,3 +21,29 @@ test('mode and goal survive persistence; Classic and older worlds retain the exi
  const classic=createWorld('ABCDEFGH');joinWorld(classic,'Classic','a');assert.equal(count(classic,'p1'),2);assert.equal(publicState(classic,'p1').goal,72);delete classic.mode;assert.equal(publicState(classic,'p1').mode,'classic');
  for(const mode of ['invalid',null,{},'__proto__'])assert.throws(()=>createWorld('ABCDEFGH',mode),GameError);
 });
+
+test('new empires get equal developed settlements, distinct supplied armies and usable reserves',()=>{
+ const w=setup();assert.equal(w.armies.length,9);assert.equal(new Set(w.armies.map(a=>a.id)).size,9);
+ for(const p of w.players){
+  const lands=w.provinces.filter(s=>s.owner===p.id),armies=w.armies.filter(a=>a.owner===p.id);
+  assert.equal(p.gold,1200);assert.equal(p.food,2000);assert.equal(lands.reduce((n,s)=>n+s.foodStock,0),2000);
+  assert.equal(lands.filter(s=>s.farm===1).length,6);assert.equal(lands.reduce((n,s)=>n+s.farm,0),6);
+  assert.equal(lands.filter(s=>s.market===1).length,6);assert.equal(lands.reduce((n,s)=>n+s.market,0),6);
+  assert.equal(armies.length,3);assert.equal(new Set(armies.map(a=>a.province)).size,3);assert.equal(new Set(armies.map(a=>a.color)).size,3);
+  assert(armies.every(a=>a.troops===150&&a.moves===3&&w.provinces[a.province].owner===p.id));
+  assert.equal(armies[0].province,p.capital);assert.deepEqual(armies.map(a=>a.name),['Royal Army','Army 1','Army 2']);
+  assert(armies.slice(1).every(a=>TOPOLOGY[a.province].neighbors.some(n=>w.provinces[n].owner!==p.id)));
+  const region=globalThis.ConquestSupply.at(w.provinces,TOPOLOGY,p.id,p.capital,armies);assert.equal(region.provinces.length,300);assert.equal(region.stock,2000);assert.equal(region.troops,450);assert.equal(region.atRisk,0);
+ }
+ applyAction(w,'p1','start');const harvests=w.players.map(p=>globalThis.ConquestSupply.at(w.provinces,TOPOLOGY,p.id,p.capital,w.armies.filter(a=>a.owner===p.id)).harvest);
+ advanceSeason(w);for(const [i,p]of w.players.entries()){assert.equal(p.gold,1200+300*26+6*20);assert.equal(p.food,2000+harvests[i]-300*2-45);assert(w.armies.filter(a=>a.owner===p.id).every(a=>a.troops===150));}
+});
+test('saved starting packages persist, rejoining never replenishes them, and older lobbies stay unchanged',()=>{
+ const w=JSON.parse(JSON.stringify(setup()));applyAction(w,'p1','start');applyAction(w,'p1','reinforce',{armyId:w.armies[0].id,province:w.players[0].capital});
+ const before=JSON.stringify(w);joinWorld(w,'Ignored name','account0');assert.equal(JSON.stringify(w),before);assert.deepEqual(publicState(w,'p1').startPackage,{farms:6,markets:6,armies:3,troopsPerArmy:150,gold:1200,food:2000});
+ const old=createWorld('ABCDEFGH','established-empires');delete old.startPackage;
+ for(let i=0;i<3;i++)joinWorld(old,'Old Empire '+i,'old-'+i);
+ for(const p of old.players){assert.equal(p.gold,180);assert.equal(p.food,150);const armies=old.armies.filter(a=>a.owner===p.id);assert.equal(armies.length,1);assert.equal(armies[0].troops,90);}
+ assert(old.provinces.every(s=>s.farm===0&&s.market===0));assert.equal(publicState(old,'p1').startPackage,null);
+ const classic=createWorld('ABCDEFGH');joinWorld(classic,'Classic','classic');assert.equal(classic.players[0].gold,180);assert.equal(classic.players[0].food,150);assert.equal(classic.armies.length,1);assert.equal(classic.armies[0].troops,90);assert(classic.provinces.every(s=>!s.farm&&!s.market));
+});

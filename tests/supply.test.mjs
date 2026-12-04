@@ -28,8 +28,8 @@ for(const mode of ['classic','established-empires'])test(`${mode}: server applie
  const w=createWorld('ABCDEFGH',mode);for(let i=0;i<(mode==='classic'?2:3);i++)joinWorld(w,'Realm '+i,'account'+i);applyAction(w,'p1','start');
  // Keep only one encircled province and a separate, wealthy friendly province.
  const home=w.players[0].capital,far=TOPOLOGY.find(p=>p.id!==home&&!TOPOLOGY[home].neighbors.includes(p.id)).id;
- for(const p of w.provinces){p.owner='p2';p.foodStock=0;}w.provinces[home].owner='p1';w.provinces[far].owner='p1';w.provinces[far].foodStock=10000;
- const a=w.armies.find(a=>a.owner==='p1');w.armies=w.armies.filter(b=>b.owner==='p1');a.province=home;a.troops=1000;prepareSupply(w);
+ for(const p of w.provinces){p.owner='p2';p.foodStock=0;p.farm=0;}w.provinces[home].owner='p1';w.provinces[far].owner='p1';w.provinces[far].foodStock=10000;
+ const a=w.armies.find(a=>a.owner==='p1');w.armies=[a];a.province=home;a.troops=1000;prepareSupply(w);
  const target=TOPOLOGY[home].neighbors[0];assert.throws(()=>applyAction(w,'p1','march',{armyId:a.id,target}),/connected territory/);assert.equal(w.provinces[far].foodStock,10000);
  advanceSeason(w);const food=(TOPOLOGY[home].terrain==='Farmland'?35:20)-2;assert.equal(a.troops,food*10);assert.equal(w.provinces[home].foodStock,0);assert(w.provinces[far].foodStock>=10000);
  const view=publicState(w,'p1');assert(!Object.hasOwn(view.provinces[target],'foodStock'));assert(Object.hasOwn(view.provinces[home],'foodStock'));
