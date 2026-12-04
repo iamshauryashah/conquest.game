@@ -47,3 +47,25 @@ test('saved starting packages persist, rejoining never replenishes them, and old
  assert(old.provinces.every(s=>s.farm===0&&s.market===0));assert.equal(publicState(old,'p1').startPackage,null);
  const classic=createWorld('ABCDEFGH');joinWorld(classic,'Classic','classic');assert.equal(classic.players[0].gold,180);assert.equal(classic.players[0].food,150);assert.equal(classic.armies.length,1);assert.equal(classic.armies[0].troops,90);assert(classic.provinces.every(s=>!s.farm&&!s.market));
 });
+
+test('pie sectors all reach the center and outer realm, with two rival borders apiece',()=>{
+ const w=setup(),cx=TOPOLOGY.reduce((n,p)=>n+p.x,0)/900,cy=TOPOLOGY.reduce((n,p)=>n+p.y,0)/900;
+ assert.equal(w.empireLayout,'radial-v1');
+ for(const player of w.players){
+  const lands=TOPOLOGY.filter(p=>w.provinces[p.id].owner===player.id);
+  const rivals=new Set(lands.flatMap(p=>p.neighbors.map(n=>w.provinces[n].owner)).filter(id=>id!==player.id));
+  assert.deepEqual([...rivals].sort(),w.players.filter(p=>p.id!==player.id).map(p=>p.id).sort());
+  assert(lands.some(p=>Math.hypot(p.x-cx,p.y-cy)<100),'Each empire meets near the map center');
+  assert(lands.some(p=>Math.hypot(p.x-cx,p.y-cy)>1000),'Each empire extends to the outer realm');
+  assert(Math.hypot(TOPOLOGY[player.capital].x-cx,TOPOLOGY[player.capital].y-cy)>400,'No capital is trapped in the center');
+ }
+});
+test('older partially joined lobbies retain strip borders when the remaining players join',()=>{
+ let w=createWorld('ABCDEFGH','established-empires');delete w.empireLayout;
+ joinWorld(w,'Existing','account0');const original=w.provinces.flatMap((p,i)=>p.owner==='p1'?[i]:[]);
+ w=JSON.parse(JSON.stringify(w));joinWorld(w,'Second','account1');joinWorld(w,'Third','account2');
+ assert.deepEqual(w.provinces.flatMap((p,i)=>p.owner==='p1'?[i]:[]),original);
+ for(const p of w.players)assert.equal(count(w,p.id),300);
+ const before=JSON.stringify(w);joinWorld(w,'Ignored','account0');assert.equal(JSON.stringify(w),before);
+ const restored=JSON.parse(JSON.stringify(setup()));assert.equal(restored.empireLayout,'radial-v1');const borders=restored.provinces.map(p=>p.owner);joinWorld(restored,'Ignored','account1');assert.deepEqual(restored.provinces.map(p=>p.owner),borders);
+});

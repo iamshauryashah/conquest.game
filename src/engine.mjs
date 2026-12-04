@@ -14,11 +14,15 @@ export const MODES=Object.freeze({
  'established-empires':Object.freeze({id:'established-empires',title:'Established Empires',minPlayers:3,maxPlayers:3,goal:372,startProvinces:300})
 });
 export const worldRules=w=>MODES[w.mode==='established-empires'?'established-empires':'classic'];
-// Equal-sized connected realms with winding borders following the province geometry.
+// Preserve the original strip allocation for saved lobbies created before radial empires.
 const imperialRegions=[...map].sort((a,b)=>
  (a.x+120*Math.sin(a.y/270)+60*Math.sin(a.y/120))-(b.x+120*Math.sin(b.y/270)+60*Math.sin(b.y/120))||a.id-b.id
 ).map(p=>p.id);
-export const empireProvinces=slot=>imperialRegions.slice(slot*300,(slot+1)*300);
+// Count provinces around the center so each contiguous pie sector contains exactly 300.
+const empireCenter={x:map.reduce((sum,p)=>sum+p.x,0)/map.length,y:map.reduce((sum,p)=>sum+p.y,0)/map.length};
+const sectorAngle=p=>(Math.atan2(p.y-empireCenter.y,p.x-empireCenter.x)+Math.PI*5/6+Math.PI*2)%(Math.PI*2);
+const radialRegions=[...map].sort((a,b)=>sectorAngle(a)-sectorAngle(b)||a.id-b.id).map(p=>p.id);
+export const empireProvinces=(slot,layout='radial-v1')=>(layout==='radial-v1'?radialRegions:imperialRegions).slice(slot*300,(slot+1)*300);
 const IMPERIAL_START=Object.freeze({farms:6,markets:6,armies:3,troopsPerArmy:150,gold:1200,food:2000});
 // Spread settlements through the realm and place field armies on separate frontier provinces.
 function startingSites(candidates,count,capital){
@@ -31,7 +35,7 @@ function startingSites(candidates,count,capital){
 }
 export function createWorld(code,mode='classic'){
  fail(typeof mode!=='string'||!Object.hasOwn(MODES,mode),'Choose a valid game mode.');
- return{schema:1,code,mode,startPackage:mode==='established-empires'?{...IMPERIAL_START}:null,phase:'lobby',revision:0,turn:0,seed:9328,host:null,players:[],armies:[],nextPlayerId:1,nextArmyId:1,winner:null,requests:[],logs:[],provinces:map.map((p,i)=>({owner:mode==='established-empires'?'free':p.owner==='player'?'free':p.owner,garrison:25+i*17%35,market:0,farm:0,fort:0}))};
+ return{schema:1,code,mode,empireLayout:mode==='established-empires'?'radial-v1':null,startPackage:mode==='established-empires'?{...IMPERIAL_START}:null,phase:'lobby',revision:0,turn:0,seed:9328,host:null,players:[],armies:[],nextPlayerId:1,nextArmyId:1,winner:null,requests:[],logs:[],provinces:map.map((p,i)=>({owner:mode==='established-empires'?'free':p.owner==='player'?'free':p.owner,garrison:25+i*17%35,market:0,farm:0,fort:0}))};
 }
 const territories=(w,id)=>w.provinces.flatMap((p,i)=>p.owner===id?[i]:[]);
 const troops=(w,id)=>w.armies.filter(a=>a.owner===id).reduce((s,a)=>s+a.troops,0);
@@ -55,7 +59,7 @@ export function joinWorld(w,rawName,accountId){
  // New kingdoms start away from each other; all get two contiguous provinces.
  candidates=candidates.filter(p=>w.players.every(other=>Math.hypot(p.x-map[other.capital].x,p.y-map[other.capital].y)>220));
  fail(!candidates.length,'No starting territory remains.',409);
- const imperial=w.mode==='established-empires',empire=imperial?empireProvinces(slot):null;
+ const imperial=w.mode==='established-empires',empire=imperial?empireProvinces(slot,w.empireLayout||'strips-v1'):null;
  const [tx,ty]=targets[slot];let capital=slot===0?13:candidates.reduce((a,b)=>Math.hypot(a.x-tx,a.y-ty)<Math.hypot(b.x-tx,b.y-ty)?a:b).id;
  if(imperial){const x=empire.reduce((n,i)=>n+map[i].x,0)/empire.length,y=empire.reduce((n,i)=>n+map[i].y,0)/empire.length;capital=empire.reduce((a,b)=>Math.hypot(map[a].x-x,map[a].y-y)<Math.hypot(map[b].x-x,map[b].y-y)?a:b);}
  const second=slot===0?19:map[capital].neighbors.find(n=>w.provinces[n].owner==='free');
