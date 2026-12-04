@@ -30,3 +30,16 @@ for(const mode of ['classic','established-empires'])test(mode+': three fortifica
  throws(()=>applyAction(w,'p1','upgrade',{province:i,type:'fort'}),400);assert.equal(w.players[0].gold,710);assert.equal(publicState(JSON.parse(JSON.stringify(w)),'p1').provinces[i].fort,3);
  w.provinces[i].fort=2;w.players[0].gold=149;throws(()=>applyAction(w,'p1','upgrade',{province:i,type:'fort'}),400);assert.equal(w.provinces[i].fort,2);assert.equal(w.players[0].gold,149);
 });
+
+for(const mode of ['classic','established-empires'])test(mode+': own army colors validate and survive persistence; display names ignore other players IDs',()=>{
+ const w=createWorld('ABCD2345',mode);for(let i=0;i<(mode==='classic'?2:3);i++)joinWorld(w,'Realm '+i,'account-'+i);applyAction(w,'p1','start');
+ const a=w.armies.find(a=>a.owner==='p1'),b=w.armies.find(a=>a.owner==='p2');
+ applyAction(w,'p1','color',{armyId:a.id,color:'#Ab12CD'});assert.equal(a.color,'#ab12cd');
+ const saved=JSON.parse(JSON.stringify(w));assert.equal(publicState(saved,'p1').armies.find(x=>x.id===a.id).color,'#ab12cd');
+ for(const color of [null,'red','#123','url(x)','#123456;display:none'])throws(()=>applyAction(w,'p1','color',{armyId:a.id,color}),400);
+ throws(()=>applyAction(w,'p1','color',{armyId:b.id,color:'#123456'}),403);
+ applyAction(w,'p1','split',{armyId:a.id,count:30});assert.equal(w.armies.at(-1).name,'Army 1');
+ applyAction(w,'p2','split',{armyId:b.id,count:30});assert.equal(w.armies.at(-1).name,'Army 1');
+ applyAction(w,'p1','raise',{province:a.province});assert.equal(w.armies.at(-1).name,'Army 2');
+ applyAction(w,'p1','ready',{ready:true});throws(()=>applyAction(w,'p1','color',{armyId:a.id,color:'#123456'}),409);
+});

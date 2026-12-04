@@ -15,6 +15,12 @@ Only the host can start a campaign. New players join in the lobby; existing play
 
 Single-player campaigns stay separate and save in your browser. **Single-player** returns to your local campaign; **Resume saved kingdom** reconnects your shared world later. Closing the page does not surrender your kingdom, so other players wait for your return before advancing seasons.
 
+## Army colors and combat reports
+
+Use **Color** on an army card to choose its banner color. Multiplayer validates ownership and saves colors with the shared world. New armies receive the lowest unused **Army N** name in that player's roster, independently of other players; existing names and army identities remain intact.
+
+Player cards mark the territory leader and joint leaders. The finished campaign marks its winner. Battle previews show approximate win odds and attacker casualty ranges. Expand **How battles, casualties, and defenses work** in the province panel or field guide for the formulas: attack strength varies by ±15%; terrain multiplies defense, and forts add 30% per level up to 90%. Combat balance is unchanged.
+
 ## Run locally
 
 Use Node.js 22.13 or newer (Node.js 24 recommended):

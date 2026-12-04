@@ -71,3 +71,9 @@ for(const [level,gold] of [[1,940],[2,860],[3,710]]){run('upgrade("fort")');asse
 run('upgrade("fort")');assert.equal(run('state.provinces[13].fort'),3);assert.equal(run('state.gold'),710);
 run('state.provinces[13].fort=2;state.gold=149;upgrade("fort")');assert.equal(run('state.provinces[13].fort'),2);assert.equal(run('state.gold'),149);
 console.log('PASS: local fortification prices 60/80/150, level-three cap and insufficient-gold safeguards.');
+
+// Custom colors preserve army identity and survive save migration; names reuse available roster numbers.
+run('state=initial();setArmyColor(1,"#Ab12Cd");save();state=loadCampaign(JSON.parse(localStorage.getItem("crown-conquest-v1")))');
+assert.equal(run('activeArmy().color'),'#ab12cd');assert.equal(run('setArmyColor(1,"red")'),false);assert.equal(run('setArmyColor(999,"#123456")'),false);
+run('state.nextArmyId=99;splitArmy(30)');assert.equal(run('activeArmy().id'),99);assert.equal(run('activeArmy().name'),'Army 1');run('raiseArmy(13)');assert.equal(run('activeArmy().name'),'Army 2');
+console.log('PASS: custom color validation/persistence and roster numbering independent of army IDs.');

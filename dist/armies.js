@@ -43,6 +43,27 @@ function openRenameArmy(id) {
   $('cancel-rename').onclick = () => $('modal').close();
   $('army-name').focus(); $('army-name').select();
 }
+// Display numbers belong to this player's roster; IDs remain stable for orders and saves.
+function nextArmyName(armies = state.armies) {
+  const used = new Set(armies.map(a => a.name));
+  let number = 1;
+  while (used.has(`Army ${number}`)) number++;
+  return `Army ${number}`;
+}
+function setArmyColor(id, color) {
+  const army = state.armies.find(a => a.id === id);
+  if (!army || typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) return false;
+  army.color = color.toLowerCase(); render(); return true;
+}
+function openArmyColor(id) {
+  const army = state.armies.find(a => a.id === id); if (!army) return;
+  showModal(`<h2>Army color</h2><form id="army-color-form"><label class="splitlabel" for="army-color">${escapeHTML(army.name)}</label><input id="army-color" type="color" value="${armyColor(army)}"><p id="army-color-error" role="alert"></p><button type="submit" class="primary">Save color</button></form>`);
+  $('army-color-form').onsubmit = async event => {
+    event.preventDefault();
+    if (await setArmyColor(id, $('army-color').value)) $('modal').close();
+    else $('army-color-error').textContent = 'Could not save this color. Try again.';
+  };
+}
 function totalTroops() { return state.armies.reduce((sum, a) => sum + a.troops, 0); }
 function activeArmy() { return state.armies.find(a => a.id === state.activeArmyId) || null; }
 function armiesAt(province) { return state.armies.filter(a => a.province === province && a.troops > 0); }
@@ -101,7 +122,7 @@ function locateArmy(id) {
 function raiseArmy(province = selected) {
   if (state.gold < 50 || state.provinces[province]?.owner !== 'player') return false;
   state.gold -= 50; const id = state.nextArmyId++;
-  const a = { id, name: `Army ${id}`, province, troops: 30, moves: 0, color: nextArmyColor(id) };
+  const a = { id, name: nextArmyName(), province, troops: 30, moves: 0, color: nextArmyColor(id) };
   state.armies.push(a); state.activeArmyId = id;
   log(`${a.name} raised at ${geometry[province].name}: 30 troops, ready next season.`);
   render(); toast(`${a.name} is gathering at ${geometry[province].name}. Ready next season.`); return true;
@@ -118,7 +139,7 @@ function splitArmy(count) {
   if (!a || !Number.isInteger(count) || count < 10 || a.troops - count < 10 || state.provinces[a.province].owner !== 'player') return false;
   const id = state.nextArmyId++;
   a.troops -= count;
-  const split = { id, name: `Army ${id}`, province: a.province, troops: count, moves: a.moves, color: nextArmyColor(id) };
+  const split = { id, name: nextArmyName(), province: a.province, troops: count, moves: a.moves, color: nextArmyColor(id) };
   state.armies.push(split); state.activeArmyId = id;
   log(`${split.name} splits from ${a.name} at ${geometry[a.province].name} with ${count} troops.`);
   render(); toast(`${split.name} formed. Both armies keep their remaining moves.`); return true;
@@ -198,7 +219,8 @@ function renderArmies() {
     select.onclick = () => chooseArmy(a.id);
     const locate = document.createElement('button'); locate.className = 'army-locate'; locate.textContent = 'Locate'; locate.setAttribute('aria-label', `Locate ${a.name}`); locate.onclick = () => locateArmy(a.id);
     const rename = document.createElement('button'); rename.className = 'army-rename'; rename.textContent = 'Rename'; rename.setAttribute('aria-label', `Rename ${a.name}`); rename.onclick = () => openRenameArmy(a.id);
-    const tools = document.createElement('div'); tools.className = 'army-card-tools'; tools.append(locate, rename);
+    const color = document.createElement('button'); color.className = 'army-color-button'; color.textContent = 'Color'; color.setAttribute('aria-label', `Choose color for ${a.name}`); color.onclick = () => openArmyColor(a.id);
+    const tools = document.createElement('div'); tools.className = 'army-card-tools'; tools.append(locate, rename, color);
     row.append(select, tools); roster.append(row);
   }
   const a = activeArmy();

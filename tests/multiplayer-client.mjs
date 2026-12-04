@@ -51,6 +51,9 @@ await a.run('reinforceArmy()');assert.equal(a.run('state.gold'),initialGold-50);
 a.transport.loseNextAction=true;await a.run('reinforceArmy()');assert(a.run('!!multiplayer.pending'));await a.get('retry-order').onclick();assert.equal(a.run('state.gold'),initialGold-100);assert.equal(a.run('activeArmy().troops'),150);assert.equal(a.run('multiplayer.pending'),null);
 // Modal renaming supports asynchronous server confirmation and escapes display names.
 a.run('openRenameArmy(activeArmy().id)');a.get('army-name').value='Silver <Guard>';await a.get('rename-army-form').onsubmit({preventDefault(){}});assert.equal(a.run('activeArmy().name'),'Silver <Guard>');assert(!a.get('army-roster').querySelector('guard'));
+// Color changes travel through the modal, server, other client, and reconnect.
+a.run('openArmyColor(activeArmy().id)');a.get('army-color').value='#123abc';await a.get('army-color-form').onsubmit({preventDefault(){}});
+assert.equal(a.run('activeArmy().color'),'#123abc');await b.run('pollWorld()');assert.equal(b.run('multiplayer.snapshot.armies.find(x=>x.owner!==multiplayer.snapshot.you).color'),'#123abc');
 // Built farms appear once per upgrade for both the owner and other kingdoms.
 const builtProvince=a.run('selected');await a.run('upgrade("farm")');await b.run('pollWorld()');
 for(const viewer of [a,b])assert.equal(viewer.get('improvements-'+builtProvince).querySelectorAll('[data-building="farm"]').length,1);
@@ -90,3 +93,13 @@ assert.equal(buildings.querySelectorAll('[data-building="farm"]').length,3);
 assert.match(pocket.get('region-13').getAttribute('aria-label'),/1 markets, 3 farms/);
 pocket.run('state=initial();renderMap()');assert.equal(buildings.children.length,0);
 console.log('PASS: market/farm drawings match upgrade counts, update across multiplayer clients, retain cached nodes, and clear for a new campaign.');
+
+// Territory alone determines the lead; ties, lobbies, and final winners are explicit.
+const standings=client();const example=b.run('JSON.stringify(multiplayer.snapshot)');
+standings.run(`setSession({code:JSON.parse(${JSON.stringify(example)}).code});applyWorld(JSON.parse(${JSON.stringify(example)}),true)`);
+standings.run("multiplayer.snapshot.phase='playing';multiplayer.snapshot.players.forEach(p=>{p.lands=2;p.eliminated=false});decorateWorld()");assert.equal(standings.document.querySelectorAll('.world-player.leading').length,2);assert.match(standings.get('world-players').textContent,/Joint lead/);
+standings.run('multiplayer.snapshot.players[1].lands=3;decorateWorld()');assert.equal(standings.document.querySelectorAll('.world-player.leading').length,1);assert.match(standings.get('world-players').textContent,/Leading/);
+standings.run("multiplayer.snapshot.phase='lobby';decorateWorld()");assert.equal(standings.document.querySelectorAll('.world-player.leading').length,0);
+standings.run("multiplayer.snapshot.phase='finished';multiplayer.snapshot.winner=multiplayer.snapshot.players[0].id;decorateWorld()");assert.equal(standings.document.querySelectorAll('.world-player.leading').length,1);assert.match(standings.get('world-players').textContent,/Winner/);
+standings.get('help').onclick();assert.match(standings.get('modalbody').textContent,/25–50%/);assert.match(standings.get('modalbody').textContent,/156 defense/);assert.match(standings.get('modalbody').textContent,/login account/);
+console.log('PASS: custom color server/client persistence, territory leaders, joint leaders, lobby and finished winner states, combat help.');
