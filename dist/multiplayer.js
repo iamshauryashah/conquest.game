@@ -242,6 +242,6 @@ function openResearchMap(branch='warfare',level=null){
  $('start-map-research').onclick=async()=>{
   const code=snap.code;const button=$('start-map-research');button.disabled=true;button.textContent='Starting research…';
   await sendWorldOrder('research',{branch});
-  if(multiplayer.snapshot?.code===code&&$('research-map'))openResearchMap(branch,level);
+  if(multiplayer.snapshot?.code===code&&$('research-map')&&$('modal').hasAttribute('open'))openResearchMap(branch,level);
  };
 }
