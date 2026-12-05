@@ -1,3 +1,5 @@
+import '../dist/research.js';
+const research=globalThis.ConquestResearch;
 import '../dist/strategy.js';
 export const strategy=globalThis.ConquestStrategy;
 export const isAdvanced=w=>w.mode==='grand-strategy';
@@ -19,8 +21,8 @@ export function advancedAction(w,p,action,args,c){
  const {fail,spend,unit,province,record,map,supply}=c,s=p.strategy;
  if(action==='tax'){fail(typeof args.level!=='string'||!Object.hasOwn(strategy.taxes,args.level),'Choose a valid tax level.');s.tax=args.level;record(w,`${p.name} sets ${s.tax} taxes.`);return true;}
  if(action==='research'){
-  fail(typeof args.branch!=='string'||!Object.hasOwn(s.tech,args.branch),'Choose a research branch.');fail(!!s.project,'Finish the current research project first.');fail(s.tech[args.branch]>=3,'This technology is complete.');
-  const level=s.tech[args.branch]+1;spend(p,250*level);s.project={branch:args.branch,level,remaining:2};record(w,`${p.name} begins ${args.branch} research, level ${level}.`);return true;
+  fail(typeof args.branch!=='string'||!Object.hasOwn(s.tech,args.branch),'Choose a research branch.');fail(!!s.project,'Finish the current research project first.');fail(s.tech[args.branch]>=research.maxLevel,'This technology is complete.');
+  const level=s.tech[args.branch]+1,missing=research.missing(s.tech,args.branch,level);fail(missing.length>0,'Requires '+missing.map(p=>research.branches[p.branch].label+' level '+p.level).join(' and ')+'.');spend(p,research.cost(level));s.project={branch:args.branch,level,remaining:research.duration(level)};record(w,`${p.name} begins ${args.branch} research, level ${level}.`);return true;
  }
  if(action==='diplomacy'){
   const other=w.players.find(o=>o.id===args.playerId);fail(!other||other===p||other.eliminated,'Choose a surviving rival kingdom.');

@@ -105,7 +105,7 @@ function marchOrder(target, army = activeArmy()) {
   if (army.moves <= 0) return { ok: false, reason: `${army.name} has no moves left. End the season to restore its 3 moves.` };
   const path = armyRoutes(army).get(target);
   if (!path) return { ok: false, reason: 'Out of range. March through your own provinces; hostile lands must be captured one at a time.' };
-  const steps = path.length - 1, attack = state.provinces[target].owner !== 'player', food = Math.ceil((steps * 3 + (attack ? 12 : 0)) * (typeof multiplayer !== 'undefined' && multiplayer.snapshot?.strategy ? 1 - .1 * multiplayer.snapshot.strategy.tech.logistics : 1));
+  const steps = path.length - 1, attack = state.provinces[target].owner !== 'player', food = Math.ceil((steps * 3 + (attack ? 12 : 0)) * (typeof multiplayer !== 'undefined' && multiplayer.snapshot?.strategy ? ConquestResearch.logisticsFactor(multiplayer.snapshot.strategy.tech.logistics) : 1));
   if (attack && army.troops < 10) return { ok: false, reason: 'This army needs at least 10 troops to attack.' };
   prepareLocalSupply();
   if (selectedSupply(army).stock < food) return { ok: false, reason: `This order needs ${food} food. This army must draw it from its connected friendly land. Wait for a local harvest or reconnect the pocket.` };

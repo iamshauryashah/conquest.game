@@ -58,3 +58,36 @@ test('logistics reduces actual attack food and engineering increases actual sieg
  p.strategy.tech.logistics=3;a.troops=1000;a.units={infantry:1000,archers:0,cavalry:0,siege:0};w.provinces[target].foodStock=0;const food=p.food;
  applyAction(w,p.id,'march',{armyId:a.id,target});assert.equal(w.provinces[target].owner,p.id);assert.equal(p.food,food-11);conserved(w);
 });
+
+test('research has 40 named technologies and every branch reaches ten through the real project lifecycle',()=>{
+ let w=setup();const R=globalThis.ConquestResearch,branches=Object.keys(R.branches);
+ assert.equal(branches.length,4);assert.equal(R.maxLevel,10);
+ for(let level=1;level<=10;level++)for(const branch of branches){
+  const p=w.players[0],node=R.node(branch,level);p.gold=1000000;
+  applyAction(w,p.id,'research',{branch});assert.equal(p.gold,1000000-node.cost);assert.equal(p.strategy.project.remaining,node.duration);
+  w=JSON.parse(JSON.stringify(w));
+  for(let season=0;season<node.duration;season++)advanceSeason(w);
+  assert.equal(w.players[0].strategy.tech[branch],level);assert.equal(w.players[0].strategy.project,null);
+ }
+ assert.deepEqual(w.players[0].strategy.tech,{warfare:10,commerce:10,logistics:10,engineering:10});
+ for(const branch of branches)assert.throws(()=>applyAction(w,'p1','research',{branch}),/complete/);
+});
+test('advanced research enforces supporting branches, sequential progression, prices, time and single-project limits',()=>{
+ const w=setup(),p=w.players[0],R=globalThis.ConquestResearch;p.gold=20000;p.strategy.tech.warfare=3;
+ const before=p.gold;assert.throws(()=>applyAction(w,p.id,'research',{branch:'warfare'}),/Logistics level 2/);assert.equal(p.gold,before);
+ p.strategy.tech.logistics=2;applyAction(w,p.id,'research',{branch:'warfare'});assert.deepEqual(p.strategy.project,{branch:'warfare',level:4,remaining:3});assert.equal(p.gold,before-1250);
+ const gold=p.gold;assert.throws(()=>applyAction(w,p.id,'research',{branch:'commerce'}),/current research/);assert.equal(p.gold,gold);
+ assert.equal(R.cost(1),250);assert.equal(R.cost(3),750);assert.equal(R.cost(10),6875);assert.equal(R.duration(10),5);
+ assert.deepEqual(R.missing({warfare:9,logistics:5},'warfare',10),[{branch:'logistics',level:6}]);
+});
+test('level-ten logistics always consumes food and existing in-progress projects finish on their saved timer',()=>{
+ const R=globalThis.ConquestResearch;
+ for(let level=0;level<=10;level++){assert(R.logisticsFactor(level)>0);if(level)assert(R.logisticsFactor(level)<R.logisticsFactor(level-1));}
+ assert.equal(Math.round((1-R.logisticsFactor(10))*100),58);
+ const w=setup(),p=w.players[0],a=w.armies.find(a=>a.owner==='p1'&&TOPOLOGY[a.province].neighbors.some(n=>w.provinces[n].owner!=='p1'));
+ const target=TOPOLOGY[a.province].neighbors.find(n=>w.provinces[n].owner!=='p1');p.strategy.tech.logistics=10;
+ a.troops=1000;a.units={infantry:1000,archers:0,cavalry:0,siege:0};w.provinces[target].foodStock=0;const food=p.food;
+ applyAction(w,p.id,'march',{armyId:a.id,target});assert.equal(p.food,food-7);
+ const old=setup(),oldPlayer=old.players[0];oldPlayer.strategy.tech.warfare=2;oldPlayer.strategy.project={branch:'warfare',level:3,remaining:1};
+ const restored=JSON.parse(JSON.stringify(old));advanceSeason(restored);assert.equal(restored.players[0].strategy.tech.warfare,3);assert.equal(restored.players[0].strategy.project,null);
+});

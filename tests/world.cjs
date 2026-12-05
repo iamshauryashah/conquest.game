@@ -3,7 +3,7 @@ const elements=new Map();let storage={},creations=0;
 function element(){creations++;return{style:{},classList:{add(){},remove(){},toggle(){}},setAttribute(k,v){this[k]=v},appendChild(){},append(){},addEventListener(){},showModal(){this.open=true},close(){this.open=false}};}
 const ctx=vm.createContext({document:{getElementById(id){if(!elements.has(id))elements.set(id,element());return elements.get(id)},createElement:element,createElementNS:element},localStorage:{getItem:k=>storage[k]||null,setItem:(k,v)=>storage[k]=v},setTimeout:()=>0,clearTimeout(){}});
 const run=s=>vm.runInContext(s,ctx);
-for(const file of ['world.js','supply.js','naming.js','armies.js','game.js'])run(fs.readFileSync('dist/'+file,'utf8'));
+for(const file of ['world.js','supply.js','research.js','naming.js','armies.js','game.js'])run(fs.readFileSync('dist/'+file,'utf8'));
 assert.equal(run('geometry.length'),900);assert.equal(run('new Set(geometry.map(p=>p.name)).size'),900);
 assert(run('geometry.every(p=>p.d.startsWith("M")&&!p.d.includes("NaN")&&p.area>50&&p.neighbors.length>0&&p.neighbors.every(n=>geometry[n].neighbors.includes(p.id)))'));
 assert.equal(run('(()=>{let seen=new Set([0]),queue=[0];while(queue.length)for(let n of geometry[queue.shift()].neighbors)if(!seen.has(n)){seen.add(n);queue.push(n)}return seen.size})()'),900);

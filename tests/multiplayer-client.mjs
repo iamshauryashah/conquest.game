@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {parseHTML} from 'linkedom';
 import {worker,makeEnvironment} from './worker-harness.mjs';
 const env=makeEnvironment();const html=await readFile(new URL('../dist/index.html',import.meta.url),'utf8');
-const sources=await Promise.all(['world.js','supply.js','strategy.js','naming.js','armies.js','game.js','multiplayer.js'].map(f=>readFile(new URL('../dist/'+f,import.meta.url),'utf8')));
+const sources=await Promise.all(['world.js','supply.js','research.js','strategy.js','naming.js','armies.js','game.js','multiplayer.js'].map(f=>readFile(new URL('../dist/'+f,import.meta.url),'utf8')));
 let nextUser=1;const nativeFetch=globalThis.fetch;
 globalThis.fetch=async(url,options)=>{assert.equal(url,'https://auth.shauryaswebsites.com/api/me');const id=options.headers.Cookie;return Response.json(id?{id}:null);};
 function client(storage=new Map(),cookie='user-'+nextUser++){
@@ -116,7 +116,9 @@ const deployTarget=grand.run("state.provinces.findIndex((p,i)=>p.owner==='player
 grand.document.querySelector('.army-locate').onclick();assert.equal(grand.get('located-province').getAttribute('d'),grand.run('geometry[activeArmy().province].d'));
 for(const c of [grand,...grandRivals]){await c.run('pollWorld()');await c.get('deployment-ready').onclick();}await grand.run('pollWorld()');assert.equal(grand.get('start-world').disabled,false);await grand.get('start-world').onclick();assert.equal(grand.get('deployment-panel').hidden,true);
 assert.match(grand.get('strategy-panel').textContent,/80 infantry/);const goldBeforeRecruit=grand.run('state.gold');await grand.document.querySelector('[data-strategy-action="recruit"]').onclick();assert.equal(grand.run('activeArmy().units.infantry'),110);assert.equal(grand.run('state.gold'),goldBeforeRecruit-50);
-await grand.document.querySelector('[data-strategy-action="research"]').onclick();assert.equal(grand.run('multiplayer.snapshot.strategy.project.remaining'),2);
+grand.get('open-research-map').onclick();assert.equal(grand.get('research-map').querySelectorAll('[data-research-branch]').length,40);
+grand.get('research-map').querySelector('[data-research-branch="warfare"][data-research-level="10"]').onclick();assert.equal(grand.get('start-map-research').disabled,true);assert.match(grand.get('research-map').textContent,/Mastery of war/);
+grand.get('research-map').querySelector('[data-research-branch="warfare"][data-research-level="1"]').onclick();await grand.get('start-map-research').onclick();assert.equal(grand.run('multiplayer.snapshot.strategy.project.remaining'),2);grand.get('modal').close();
 grand.get('strategy-tax').querySelector('option[value="high"]').selected=true;await grand.get('strategy-tax').onchange();assert.equal(grand.run('multiplayer.snapshot.strategy.tax'),'high');
 grand.get('help').onclick();assert.match(grand.get('modalbody').textContent,/Grand Strategy/);assert.match(grand.get('modalbody').textContent,/Army power/);grand.get('leave-world').onclick();assert.equal(grand.get('strategy-panel').hidden,true);
 console.log('PASS: Grand Strategy settings, server-persisted deployment, all-player confirmations, province shading, typed recruitment, research, taxes and mode-specific help.');

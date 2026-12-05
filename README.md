@@ -100,10 +100,20 @@ In any multiplayer lobby, select an army and click an owned province, then **Pla
 
 Select **Grand Strategy · Advanced** when creating a multiplayer world. Three players begin in equal, connected pie sectors of 300 provinces. First to 372 wins. Each receives the Established Empires starting economy and three mixed armies: 80 infantry, 40 archers, 20 cavalry and 10 siege crew troops each.
 
-The **Grand Strategy council** provides troop recruitment, four formations, rest, four research branches with three levels each, tax policy, unrest and treasury projections, mutually accepted trade agreements and truces, and adjacent wall-breaching sieges. Combat includes morale, fatigue and veteran experience as well as terrain, walls, research and ±15% luck. Food remains local to connected friendly territory. High taxes can cause provinces to rebel. All decisions, ownership checks, resources, treaties, research, combat and deployment are validated and saved by the server.
+The **Grand Strategy council** provides troop recruitment, four formations, rest, four research branches with ten named levels each, tax policy, unrest and treasury projections, mutually accepted trade agreements and truces, and adjacent wall-breaching sieges. Combat includes morale, fatigue and veteran experience as well as terrain, walls, research and ±15% luck. Food remains local to connected friendly territory. High taxes can cause provinces to rebel. All decisions, ownership checks, resources, treaties, research, combat and deployment are validated and saved by the server.
 
 Expand **Grand Strategy rules and formulas** in the council or field guide for every modifier, price, timing and casualty rule. The client uses the same battle math as the server for forecasts. Classic and Established Empires retain their original combat and economy rules.
 
 ### Army naming styles
 
 Use **Army names** beside the army management buttons to choose **Army 1**, **1st Army**, **1st Shock Army**, **1st Reserve Army**, or **1st Guards Army**. The choice updates automatically named armies and applies to future raised or split armies. Custom names set with **Rename** are preserved. Names use the lowest available number within your own roster, with correct ordinal suffixes; IDs, troops and army abilities stay the same. Preferences save with the solo campaign or your multiplayer kingdom, including cross-device multiplayer recovery. Naming styles can be set in the lobby, or while issuing orders during a campaign.
+
+### Imperial research map
+
+Open **Grand Strategy council → Open research map** for the scrollable technology tree. Each of Warfare, Commerce, Logistics and Engineering has **10 named levels**, giving 40 technologies. Select any node to inspect its total benefit, prerequisites, cost and duration; completed, researching, available and locked technologies have distinct states. Solid lines connect each branch; dashed lines show supporting technologies.
+
+Research is sequential with one active project per kingdom. Levels 1–3 take 2 seasons, 4–6 take 3, 7–9 take 4, and level 10 takes 5. Early costs remain 250/500/750 gold; later costs scale to 6,875 gold for level 10. Levels 4, 7 and 10 unlock through supporting branches at levels 2, 4 and 6 respectively: Warfare needs Logistics, Logistics needs Commerce, Commerce needs Engineering, and Engineering needs Warfare.
+
+Warfare grants +8% army power per level, Commerce +10% tax income per level, and Engineering +20% siege garrison damage per level. Logistics preserves the original 10 percentage points per level through level 3, then adds 4 points per level to reach 58% less march/attack food at level 10. Server and client use the same formula and round food costs up, so orders always consume food.
+
+Existing research progress and saved in-progress project timers are retained.
