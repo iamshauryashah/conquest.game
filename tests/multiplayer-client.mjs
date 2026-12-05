@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {parseHTML} from 'linkedom';
 import {worker,makeEnvironment} from './worker-harness.mjs';
 const env=makeEnvironment();const html=await readFile(new URL('../dist/index.html',import.meta.url),'utf8');
-const sources=await Promise.all(['world.js','supply.js','armies.js','game.js','multiplayer.js'].map(f=>readFile(new URL('../dist/'+f,import.meta.url),'utf8')));
+const sources=await Promise.all(['world.js','supply.js','strategy.js','armies.js','game.js','multiplayer.js'].map(f=>readFile(new URL('../dist/'+f,import.meta.url),'utf8')));
 let nextUser=1;const nativeFetch=globalThis.fetch;
 globalThis.fetch=async(url,options)=>{assert.equal(url,'https://auth.shauryaswebsites.com/api/me');const id=options.headers.Cookie;return Response.json(id?{id}:null);};
 function client(storage=new Map(),cookie='user-'+nextUser++){
@@ -103,3 +103,16 @@ standings.run("multiplayer.snapshot.phase='lobby';decorateWorld()");assert.equal
 standings.run("multiplayer.snapshot.phase='finished';multiplayer.snapshot.winner=multiplayer.snapshot.players[0].id;decorateWorld()");assert.equal(standings.document.querySelectorAll('.world-player.leading').length,1);assert.match(standings.get('world-players').textContent,/Winner/);
 standings.get('help').onclick();assert.match(standings.get('modalbody').textContent,/25–50%/);assert.match(standings.get('modalbody').textContent,/156 defense/);assert.match(standings.get('modalbody').textContent,/login account/);
 console.log('PASS: custom color server/client persistence, territory leaders, joint leaders, lobby and finished winner states, combat help.');
+// Grand Strategy is created via the real settings and persisted through the Worker.
+const grand=client();await grand.get('multiplayer-button').onclick();grand.get('kingdom-name').value='Grand Crown';grand.get('world-mode').querySelector('option[value="grand-strategy"]').selected=true;grand.get('world-mode').onchange();assert.match(grand.get('mode-description').textContent,/morale/);await grand.get('create-world').onclick();
+const grandCode=grand.run('multiplayer.session.code'),grandRivals=[];
+for(let i=0;i<2;i++){const rival=client();await rival.get('multiplayer-button').onclick();rival.get('kingdom-name').value='Grand Rival '+i;rival.get('world-invite').value='http://127.0.0.1:4173/?world='+grandCode;await rival.get('world-form').onsubmit({preventDefault(){}});grandRivals.push(rival);}
+await grand.run('pollWorld()');assert.equal(grand.get('start-world').disabled,true);assert.equal(grand.get('deployment-panel').hidden,false);assert.equal(grand.get('strategy-panel').hidden,false);
+const deployTarget=grand.run("state.provinces.findIndex((p,i)=>p.owner==='player'&&i!==activeArmy().province)");grand.run(`select(${deployTarget})`);await grand.get('deploy-here').onclick();assert.equal(grand.run('activeArmy().province'),deployTarget);
+grand.document.querySelector('.army-locate').onclick();assert.equal(grand.get('located-province').getAttribute('d'),grand.run('geometry[activeArmy().province].d'));
+for(const c of [grand,...grandRivals]){await c.run('pollWorld()');await c.get('deployment-ready').onclick();}await grand.run('pollWorld()');assert.equal(grand.get('start-world').disabled,false);await grand.get('start-world').onclick();assert.equal(grand.get('deployment-panel').hidden,true);
+assert.match(grand.get('strategy-panel').textContent,/80 infantry/);const goldBeforeRecruit=grand.run('state.gold');await grand.document.querySelector('[data-strategy-action="recruit"]').onclick();assert.equal(grand.run('activeArmy().units.infantry'),110);assert.equal(grand.run('state.gold'),goldBeforeRecruit-50);
+await grand.document.querySelector('[data-strategy-action="research"]').onclick();assert.equal(grand.run('multiplayer.snapshot.strategy.project.remaining'),2);
+grand.get('strategy-tax').querySelector('option[value="high"]').selected=true;await grand.get('strategy-tax').onchange();assert.equal(grand.run('multiplayer.snapshot.strategy.tax'),'high');
+grand.get('help').onclick();assert.match(grand.get('modalbody').textContent,/Grand Strategy/);assert.match(grand.get('modalbody').textContent,/Army power/);grand.get('leave-world').onclick();assert.equal(grand.get('strategy-panel').hidden,true);
+console.log('PASS: Grand Strategy settings, server-persisted deployment, all-player confirmations, province shading, typed recruitment, research, taxes and mode-specific help.');

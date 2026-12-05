@@ -104,7 +104,7 @@ function marchOrder(target, army = activeArmy()) {
   if (army.moves <= 0) return { ok: false, reason: `${army.name} has no moves left. End the season to restore its 3 moves.` };
   const path = armyRoutes(army).get(target);
   if (!path) return { ok: false, reason: 'Out of range. March through your own provinces; hostile lands must be captured one at a time.' };
-  const steps = path.length - 1, attack = state.provinces[target].owner !== 'player', food = steps * 3 + (attack ? 12 : 0);
+  const steps = path.length - 1, attack = state.provinces[target].owner !== 'player', food = Math.ceil((steps * 3 + (attack ? 12 : 0)) * (typeof multiplayer !== 'undefined' && multiplayer.snapshot?.strategy ? 1 - .1 * multiplayer.snapshot.strategy.tech.logistics : 1));
   if (attack && army.troops < 10) return { ok: false, reason: 'This army needs at least 10 troops to attack.' };
   prepareLocalSupply();
   if (selectedSupply(army).stock < food) return { ok: false, reason: `This order needs ${food} food. This army must draw it from its connected friendly land. Wait for a local harvest or reconnect the pocket.` };
@@ -116,7 +116,7 @@ function chooseArmy(id) {
 }
 function locateArmy(id) {
   const a = state.armies.find(a => a.id === id); if (!a) return;
-  state.activeArmyId = id; selected = a.province; zoom = HOME_ZOOM;
+  locatedArmyId = id; state.activeArmyId = id; selected = a.province; zoom = HOME_ZOOM;
   camera = { x: geometry[selected].x, y: geometry[selected].y }; render();
 }
 function raiseArmy(province = selected) {
@@ -216,6 +216,7 @@ function renderArmies() {
     const row = document.createElement('div'); row.className = 'army-card' + (a.id === state.activeArmyId ? ' active' : ''); row.setAttribute('style', '--army-color:'+armyColor(a)); row.setAttribute('data-army-id',a.id);
     const select = document.createElement('button'); select.className = 'army-choice'; select.setAttribute('aria-pressed', a.id === state.activeArmyId);
     select.innerHTML = `<strong><span class="army-card-flag" aria-hidden="true">⚑</span> ${escapeHTML(a.name)}</strong><span>${geometry[a.province].name} · ${a.troops} troops</span><small>${a.moves} / ${ARMY_MOVES} moves left</small>`;
+    if(a.units)select.innerHTML+=`<small>Morale ${a.morale} · Fatigue ${a.fatigue} · ${escapeHTML(a.formation)}</small>`;
     select.onclick = () => chooseArmy(a.id);
     const locate = document.createElement('button'); locate.className = 'army-locate'; locate.textContent = 'Locate'; locate.setAttribute('aria-label', `Locate ${a.name}`); locate.onclick = () => locateArmy(a.id);
     const rename = document.createElement('button'); rename.className = 'army-rename'; rename.textContent = 'Rename'; rename.setAttribute('aria-label', `Rename ${a.name}`); rename.onclick = () => openRenameArmy(a.id);

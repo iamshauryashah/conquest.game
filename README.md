@@ -89,3 +89,17 @@ Each army draws food only from adjacent, connected provinces belonging to its ow
 At each season's harvest, every pocket pays its province upkeep (2 food per province), then feeds its armies at 1 food per 10 troops, rounded up for the pocket. If it cannot feed everyone, all armies in that pocket lose troops proportionally until the survivors can be fed. Reconnecting friendly territory reconnects supplies. Select an army to see its local supply and next-season starvation warning.
 
 Older saves migrate their existing food reserves across currently owned provinces once; subsequent captures and encirclements keep stores local. The provisions header shows the total across the country, not the amount available to every individual army.
+
+### Starting deployment and locating armies
+
+In any multiplayer lobby, select an army and click an owned province, then **Place selected army here**. Placement costs no food, gold or movement and saves to your account world. Use **Confirm placement** when finished. Grand Strategy requires every player's confirmation before the host can start; the other modes retain the host's normal start control. Placement is unavailable once a campaign begins. Older worlds retain their saved rules and positions.
+
+**Locate** centers the map and shades the army's actual province. The shade follows that army on subsequent updates and clears when you select another province.
+
+### Grand Strategy (advanced multiplayer)
+
+Select **Grand Strategy · Advanced** when creating a multiplayer world. Three players begin in equal, connected pie sectors of 300 provinces. First to 372 wins. Each receives the Established Empires starting economy and three mixed armies: 80 infantry, 40 archers, 20 cavalry and 10 siege crew troops each.
+
+The **Grand Strategy council** provides troop recruitment, four formations, rest, four research branches with three levels each, tax policy, unrest and treasury projections, mutually accepted trade agreements and truces, and adjacent wall-breaching sieges. Combat includes morale, fatigue and veteran experience as well as terrain, walls, research and ±15% luck. Food remains local to connected friendly territory. High taxes can cause provinces to rebel. All decisions, ownership checks, resources, treaties, research, combat and deployment are validated and saved by the server.
+
+Expand **Grand Strategy rules and formulas** in the council or field guide for every modifier, price, timing and casualty rule. The client uses the same battle math as the server for forecasts. Classic and Established Empires retain their original combat and economy rules.

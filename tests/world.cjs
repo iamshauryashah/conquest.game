@@ -77,3 +77,8 @@ run('state=initial();setArmyColor(1,"#Ab12Cd");save();state=loadCampaign(JSON.pa
 assert.equal(run('activeArmy().color'),'#ab12cd');assert.equal(run('setArmyColor(1,"red")'),false);assert.equal(run('setArmyColor(999,"#123456")'),false);
 run('state.nextArmyId=99;splitArmy(30)');assert.equal(run('activeArmy().id'),99);assert.equal(run('activeArmy().name'),'Army 1');run('raiseArmy(13)');assert.equal(run('activeArmy().name'),'Army 2');
 console.log('PASS: custom color validation/persistence and roster numbering independent of army IDs.');
+// Locate shades the actual province and follows the army until another province is selected.
+run('state=initial();locateArmy(1)');assert.equal(elements.get('located-province').d,run('geometry[13].d'));assert.equal(run('selected'),13);
+run('state.armies[0].province=19;render()');assert.equal(elements.get('located-province').d,run('geometry[19].d'));
+run('select(13)');assert.equal(elements.get('located-province').d,'');
+console.log('PASS: locating an army shades its current province and selecting another province clears it.');
