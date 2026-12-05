@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {parseHTML} from 'linkedom';
 import {worker,makeEnvironment} from './worker-harness.mjs';
 const env=makeEnvironment();const html=await readFile(new URL('../dist/index.html',import.meta.url),'utf8');
-const sources=await Promise.all(['world.js','supply.js','strategy.js','armies.js','game.js','multiplayer.js'].map(f=>readFile(new URL('../dist/'+f,import.meta.url),'utf8')));
+const sources=await Promise.all(['world.js','supply.js','strategy.js','naming.js','armies.js','game.js','multiplayer.js'].map(f=>readFile(new URL('../dist/'+f,import.meta.url),'utf8')));
 let nextUser=1;const nativeFetch=globalThis.fetch;
 globalThis.fetch=async(url,options)=>{assert.equal(url,'https://auth.shauryaswebsites.com/api/me');const id=options.headers.Cookie;return Response.json(id?{id}:null);};
 function client(storage=new Map(),cookie='user-'+nextUser++){
@@ -54,6 +54,10 @@ a.run('openRenameArmy(activeArmy().id)');a.get('army-name').value='Silver <Guard
 // Color changes travel through the modal, server, other client, and reconnect.
 a.run('openArmyColor(activeArmy().id)');a.get('army-color').value='#123abc';await a.get('army-color-form').onsubmit({preventDefault(){}});
 assert.equal(a.run('activeArmy().color'),'#123abc');await b.run('pollWorld()');assert.equal(b.run('multiplayer.snapshot.armies.find(x=>x.owner!==multiplayer.snapshot.you).color'),'#123abc');
+// Naming preference follows the server snapshot, and user-chosen names stay custom.
+a.get('army-name-style').querySelector('option[value="shock"]').selected=true;await a.get('army-name-style').onchange();assert.equal(a.run('multiplayer.snapshot.armyNameStyle'),'shock');assert.equal(a.run('activeArmy().name'),'Silver <Guard>');
+await a.run('splitArmy(30)');const namedSplit=a.run('state.armies.find(a=>a.name==="1st Shock Army")?.id');assert(namedSplit);a.run(`chooseArmy(${namedSplit})`);assert.equal(a.run('activeArmy().name'),'1st Shock Army');await b.run('pollWorld()');assert.equal(b.run('multiplayer.snapshot.armyNameStyle'),'standard');assert(b.run('multiplayer.snapshot.armies.some(a=>a.name==="1st Shock Army")'));
+await a.run('mergeArmies()');await a.run('renameArmy(activeArmy().id,"Silver <Guard>")');
 // Built farms appear once per upgrade for both the owner and other kingdoms.
 const builtProvince=a.run('selected');await a.run('upgrade("farm")');await b.run('pollWorld()');
 for(const viewer of [a,b])assert.equal(viewer.get('improvements-'+builtProvince).querySelectorAll('[data-building="farm"]').length,1);

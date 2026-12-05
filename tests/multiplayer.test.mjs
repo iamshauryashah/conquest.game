@@ -44,3 +44,19 @@ for(const mode of ['classic','established-empires'])test(mode+': own army colors
  applyAction(w,'p1','raise',{province:a.province});assert.equal(w.armies.at(-1).name,`Army ${firstNumber+1}`);
  applyAction(w,'p1','ready',{ready:true});throws(()=>applyAction(w,'p1','color',{armyId:a.id,color:'#123456'}),409);
 });
+for(const mode of ['classic','established-empires','grand-strategy'])test(mode+': naming styles are saved per player, preserve custom names and army identity, and apply to new armies',()=>{
+ const w=createWorld('ABCD2345',mode);for(let i=0;i<(mode==='classic'?2:3);i++)joinWorld(w,'Realm '+i,'a'+i);
+ const own=w.armies.filter(a=>a.owner==='p1'),rival=w.armies.filter(a=>a.owner==='p2'),unchanged=JSON.stringify(rival),before=own.map(a=>({id:a.id,province:a.province,troops:a.troops,moves:a.moves,color:a.color,units:a.units}));
+ applyAction(w,'p1','naming-style',{style:'shock'});assert.equal(own[0].name,'1st Shock Army');assert.equal(JSON.stringify(rival),unchanged);assert.deepEqual(own.map(a=>({id:a.id,province:a.province,troops:a.troops,moves:a.moves,color:a.color,units:a.units})),before);
+ assert.equal(publicState(JSON.parse(JSON.stringify(w)),'p1').armyNameStyle,'shock');assert.equal(publicState(w,'p2').armyNameStyle,'standard');
+ for(const style of ['invalid','__proto__',null,{},['shock']])assert.throws(()=>applyAction(w,'p1','naming-style',{style}));
+ if(mode==='grand-strategy')for(const p of w.players)applyAction(w,p.id,'deploy-ready',{ready:true});applyAction(w,'p1','start');
+ applyAction(w,'p1','rename',{armyId:own[0].id,name:'1st Reserve Army'});applyAction(w,'p1','naming-style',{style:'reserve'});assert.equal(own[0].name,'1st Reserve Army');assert.equal(own[0].autoName,false);
+ applyAction(w,'p1','split',{armyId:own[0].id,count:30});const a=w.armies.at(-1);assert.match(a.name,/^\d+(st|nd|rd|th) Reserve Army$/);assert.notEqual(a.name,'1st Reserve Army');assert.equal(a.autoName,true);
+ applyAction(w,'p1','naming-style',{style:'guards'});assert.equal(own[0].name,'1st Reserve Army');assert.match(a.name,/Guards Army$/);
+ applyAction(w,'p1','ready',{ready:true});assert.throws(()=>applyAction(w,'p1','naming-style',{style:'ordinal'}));
+});
+test('ordinal names handle teens, hundreds and custom-name collisions',()=>{
+ const n=globalThis.ConquestNaming;assert.deepEqual([1,2,3,4,11,12,13,21,22,23,111,112,113].map(n.ordinal),['1st','2nd','3rd','4th','11th','12th','13th','21st','22nd','23rd','111th','112th','113th']);
+ const armies=[{name:'Royal Army'},{name:'1st Shock Army',autoName:false},{name:'Army 7'}];n.apply(armies,'shock');assert.deepEqual(armies.map(a=>a.name),['2nd Shock Army','1st Shock Army','3rd Shock Army']);
+});

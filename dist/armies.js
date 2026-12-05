@@ -27,7 +27,7 @@ function renameArmy(id, value) {
   const name = value.normalize('NFC').replace(/\s+/g, ' ').trim();
   if (!name || Array.from(name).length > 40) return false;
   const previous = army.name;
-  army.name = name;
+  army.name = name; army.autoName = false;
   if (previous !== name) log(`${previous} is now known as ${name}.`);
   render(); toast(`${name} is ready for your orders.`); return true;
 }
@@ -45,10 +45,11 @@ function openRenameArmy(id) {
 }
 // Display numbers belong to this player's roster; IDs remain stable for orders and saves.
 function nextArmyName(armies = state.armies) {
-  const used = new Set(armies.map(a => a.name));
-  let number = 1;
-  while (used.has(`Army ${number}`)) number++;
-  return `Army ${number}`;
+  return ConquestNaming.next(armies,state.armyNameStyle||'standard');
+}
+function setArmyNamingStyle(style) {
+  if(!ConquestNaming.valid(style))return false;
+  state.armyNameStyle=style;ConquestNaming.apply(state.armies,style);render();return true;
 }
 function setArmyColor(id, color) {
   const army = state.armies.find(a => a.id === id);
@@ -122,7 +123,7 @@ function locateArmy(id) {
 function raiseArmy(province = selected) {
   if (state.gold < 50 || state.provinces[province]?.owner !== 'player') return false;
   state.gold -= 50; const id = state.nextArmyId++;
-  const a = { id, name: nextArmyName(), province, troops: 30, moves: 0, color: nextArmyColor(id) };
+  const a = { id, name: nextArmyName(), autoName:true, province, troops: 30, moves: 0, color: nextArmyColor(id) };
   state.armies.push(a); state.activeArmyId = id;
   log(`${a.name} raised at ${geometry[province].name}: 30 troops, ready next season.`);
   render(); toast(`${a.name} is gathering at ${geometry[province].name}. Ready next season.`); return true;
@@ -139,7 +140,7 @@ function splitArmy(count) {
   if (!a || !Number.isInteger(count) || count < 10 || a.troops - count < 10 || state.provinces[a.province].owner !== 'player') return false;
   const id = state.nextArmyId++;
   a.troops -= count;
-  const split = { id, name: nextArmyName(), province: a.province, troops: count, moves: a.moves, color: nextArmyColor(id) };
+  const split = { id, name: nextArmyName(), autoName:true, province: a.province, troops: count, moves: a.moves, color: nextArmyColor(id) };
   state.armies.push(split); state.activeArmyId = id;
   log(`${split.name} splits from ${a.name} at ${geometry[a.province].name} with ${count} troops.`);
   render(); toast(`${split.name} formed. Both armies keep their remaining moves.`); return true;
@@ -209,6 +210,9 @@ function invadeProvince(faction, target, power) {
   tidyArmies(); log(`${FACTIONS[faction].name} seized ${geometry[target].name}.`); return true;
 }
 function renderArmies() {
+  const style=ConquestNaming.valid(state.armyNameStyle)?state.armyNameStyle:'standard';
+  $('army-name-style').innerHTML=Object.entries(ConquestNaming.styles).map(([key,label])=>`<option value="${key}" ${style===key?'selected':''}>${label}</option>`).join('');
+  $('army-name-style').onchange=()=>setArmyNamingStyle($('army-name-style').value);
   const roster = $('army-roster'); roster.innerHTML = '';
   $('army-count').textContent = `${state.armies.length} ${state.armies.length === 1 ? 'army' : 'armies'} · ${totalTroops()} troops`;
   if (!state.armies.length) roster.innerHTML = '<p class="empty-armies">Select an owned province and raise an army.</p>';

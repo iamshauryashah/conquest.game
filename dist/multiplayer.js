@@ -1,7 +1,7 @@
 'use strict';
 // Shared worlds use server-validated orders; local campaigns keep their existing rules and saves.
 const multiplayer={session:null,snapshot:null,busy:false,pending:null,timer:null,polling:false};
-const localGame={render,save,march,raiseArmy,reinforceArmy,splitArmy,mergeArmies,renameArmy,setArmyColor,upgrade,endTurn,resetGame,renderArmyMap,select,defense,localDefense,combatGuide};
+const localGame={render,save,march,raiseArmy,reinforceArmy,splitArmy,mergeArmies,renameArmy,setArmyNamingStyle,setArmyColor,upgrade,endTurn,resetGame,renderArmyMap,select,defense,localDefense,combatGuide};
 const originalFaction={...FACTIONS.player};
 let worldAttempt=null,accountEpoch=0,observedUser;
 function worldCode(){const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';return Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n%alphabet.length]).join('');}
@@ -50,7 +50,7 @@ function applyWorld(snapshot,force=false){
  multiplayer.snapshot=snapshot;const me=snapshot.players.find(p=>p.id===snapshot.you);
  FACTIONS.player={name:me.name,color:me.color};for(const p of snapshot.players)if(p.id!==me.id)FACTIONS[p.id]={name:p.name,color:p.color};
  const foreignStrength=new Map();for(const a of snapshot.armies)if(a.owner!==me.id)foreignStrength.set(a.province,(foreignStrength.get(a.province)||0)+a.troops);
- state={version:4,supplyVersion:1,turn:snapshot.turn,gold:snapshot.gold,food:snapshot.food,seed:0,ended:true,nextArmyId:1,activeArmyId:previous,armies:snapshot.armies.filter(a=>a.owner===me.id).map(a=>({...a})),provinces:snapshot.provinces.map((p,i)=>({...p,owner:p.owner===me.id?'player':p.owner,garrison:p.garrison+(p.owner!==me.id?(foreignStrength.get(i)||0):0)})),logs:snapshot.logs};
+ state={version:4,supplyVersion:1,turn:snapshot.turn,gold:snapshot.gold,food:snapshot.food,seed:0,ended:true,armyNameStyle:snapshot.armyNameStyle||'standard',nextArmyId:1,activeArmyId:previous,armies:snapshot.armies.filter(a=>a.owner===me.id).map(a=>({...a})),provinces:snapshot.provinces.map((p,i)=>({...p,owner:p.owner===me.id?'player':p.owner,garrison:p.garrison+(p.owner!==me.id?(foreignStrength.get(i)||0):0)})),logs:snapshot.logs};
  if(!state.armies.some(a=>a.id===state.activeArmyId))state.activeArmyId=state.armies[0]?.id??null;
  if(!had){locatedArmyId=null;selected=me.capital;camera={x:geometry[selected].x,y:geometry[selected].y};zoom=HOME_ZOOM;}
  render();
@@ -65,6 +65,7 @@ function decorateWorld(){
  $('world-players').innerHTML=snap.players.map(p=>`<div class="world-player${snap.phase!=='lobby'&&(snap.winner?p.id===snap.winner:leaders.some(l=>l.id===p.id))?' leading':''}" style="--kingdom-color:${p.color}"><strong>${escapeHTML(p.name)}${p.id===snap.you?' (you)':''}</strong><span>${p.lands} provinces · ${p.troops} troops</span><small>${snap.phase!=='lobby'&&(snap.winner?p.id===snap.winner:leaders.some(l=>l.id===p.id))?(snap.winner?'♛ Winner · ':leaders.length>1?'♛ Joint lead · ':'♛ Leading · '):''}${p.eliminated?'Fallen':snap.phase==='lobby'?(p.deploymentReady?'Deployment ready':p.id===snap.host?'Host':'Placing armies'):p.ready?'Ready':'Issuing orders'}</small></div>`).join('');
  $('start-world').hidden=snap.phase!=='lobby'||snap.host!==snap.you;$('start-world').disabled=snap.players.length<minPlayers||multiplayer.busy||!!multiplayer.pending||(snap.mode==='grand-strategy'&&snap.players.some(p=>!p.deploymentReady));
  $('retry-order').hidden=!multiplayer.pending;$('retry-order').disabled=multiplayer.busy;
+ $('army-name-style').disabled=multiplayer.busy||!!multiplayer.pending||!['lobby','playing'].includes(snap.phase)||me.ready||me.eliminated;
  const blocked=multiplayer.busy||!!multiplayer.pending||snap.phase!=='playing'||me.ready||me.eliminated;
  for(const b of document.querySelectorAll('#actions button,#march-panel button,#split-army,#merge-armies,.army-rename,.army-color-button'))if(blocked)b.disabled=true;
  $('endturn').textContent=me.ready?'Cancel ready':'Ready for next season';$('endturn').disabled=multiplayer.busy||!!multiplayer.pending||snap.phase!=='playing'||me.eliminated;
@@ -112,6 +113,7 @@ raiseArmy=function(province=selected){return multiplayer.session?sendWorldOrder(
 reinforceArmy=function(){return multiplayer.session?sendWorldOrder('reinforce',{armyId:activeArmy()?.id,province:selected}):localGame.reinforceArmy();};
 splitArmy=function(count){return multiplayer.session?sendWorldOrder('split',{armyId:activeArmy()?.id,count}):localGame.splitArmy(count);};
 mergeArmies=function(){return multiplayer.session?sendWorldOrder('merge',{armyId:activeArmy()?.id}):localGame.mergeArmies();};
+setArmyNamingStyle=function(style){return multiplayer.session?sendWorldOrder('naming-style',{style}):localGame.setArmyNamingStyle(style);};
 setArmyColor=function(id,color){return multiplayer.session?sendWorldOrder('color',{armyId:id,color}):localGame.setArmyColor(id,color);};
 renameArmy=function(id,name){return multiplayer.session?sendWorldOrder('rename',{armyId:id,name}):localGame.renameArmy(id,name);};
 upgrade=function(type){return multiplayer.session?sendWorldOrder('upgrade',{province:selected,type}):localGame.upgrade(type);};
