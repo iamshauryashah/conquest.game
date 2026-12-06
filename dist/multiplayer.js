@@ -164,10 +164,14 @@ async function openAccountWorlds(){
 const soloHelp=$('help').onclick;
 $('help').onclick=()=>{
  soloHelp();const snap=multiplayer.snapshot;if(!snap)return;
+ const section=$('help-multiplayer');section.hidden=false;section.innerHTML='<h3>Playing with other people</h3><p>Sign in with your shared account, then use Multiplayer to create a world or join with its world code or invite link. The host chooses the mode and player count. Saved worlds follow your account across devices.</p><p>In the lobby, select a starting army and an owned province, then choose Place selected army here. Grand Strategy requires every player to confirm placement before the host starts.</p><p>During the campaign, players can issue orders in the same season. Choose Ready when finished; ready players must cancel readiness before issuing more orders. The season advances only when every surviving player is ready.</p>';
+ if(snap.mode==='grand-strategy')section.innerHTML+='<p><b>Your Grand Strategy council:</b> choose troop types and formations, manage taxes and unrest, and open the research map to inspect 40 technologies across four branches with ten levels each. Research one project at a time. Negotiate trade agreements or truces; both players must accept. Use siege troops to breach walls before attacking. Open Grand Strategy rules and formulas below for exact effects and costs.</p>';
+ $('help-season-step').innerHTML='<b>Choose Ready</b> when your orders are complete. Once all surviving players are ready, the season advances, income and harvest arrive, upkeep is paid, and army movement resets.';
+ $('help-seasons').innerHTML=$('help-seasons').innerHTML.replace('Use End season','Choose Ready');
  const paragraphs=$('modalbody').querySelectorAll('p');paragraphs[0].textContent=snap.mode!=='classic'?(snap.mode==='grand-strategy'?'Grand Strategy':'Established Empires')+`: ${snap.maxPlayers} players begin with ${startingProvinceRange(snap)} provinces each. The first to reach ${snap.goal} provinces wins.`:`Reach ${snap.goal||72} provinces to become emperor.`;
  if(snap.startPackage){const p=snap.startPackage;paragraphs[0].textContent+=` Starting resources: ${p.farms} farms, ${p.markets} markets, ${p.armies} armies of ${p.troopsPerArmy} troops, ${p.gold.toLocaleString()} gold and ${p.food.toLocaleString()} provisions. One army starts at the capital and the others on the frontier, all ready to march.`;}
  paragraphs[paragraphs.length-1].textContent='Your multiplayer kingdom saves to your login account. All surviving players must be ready to advance the season.';
- if(snap.mode!=='classic')for(const item of $('modalbody').querySelectorAll('li'))if(item.textContent.includes('Rival invasions'))item.innerHTML=item.innerHTML.replace('Rival invasions begin in season six.',`This mode has ${snap.maxPlayers} player empires and no AI kingdoms.`);
+ if(snap.mode!=='classic')for(const item of $('modalbody').querySelectorAll('p'))if(item.textContent.includes('Rival invasions'))item.innerHTML=item.innerHTML.replace('Rival invasions begin in season six.',`This mode has ${snap.maxPlayers} player empires and no AI kingdoms.`);
 };
 
 function renderDeployment(){
