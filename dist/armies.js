@@ -65,6 +65,8 @@ function openArmyColor(id) {
     else $('army-color-error').textContent = 'Could not save this color. Try again.';
   };
 }
+function provinceGarrison(i){return state.serverGarrisons?state.provinces[i].garrison:ConquestGarrisons.strength(state.provinces,geometry,i);}
+function reinforceGarrison(province=selected){const p=state.provinces[province];if(p?.owner!=='player'||state.gold<50||p.garrison>=250||!ConquestGarrisons.border(state.provinces,geometry,province))return false;state.gold-=50;p.garrison=Math.min(250,p.garrison+25);log(`Garrison reinforced at ${geometry[province].name}.`);render();return true;}
 function totalTroops() { return state.armies.reduce((sum, a) => sum + a.troops, 0); }
 function activeArmy() { return state.armies.find(a => a.id === state.activeArmyId) || null; }
 function armiesAt(province) { return state.armies.filter(a => a.province === province && a.troops > 0); }
@@ -191,7 +193,7 @@ function march(target) {
 function localDefense(province) {
   const p = state.provinces[province], t = geometry[province].terrain;
   const factor = t === 'Mountains' ? 1.55 : t === 'Hills' ? 1.2 : t === 'Forest' ? 1.15 : 1;
-  return Math.round((p.garrison+armiesAt(province).reduce((sum,a)=>sum+a.troops,0))*factor*(1+p.fort*.3));
+  return Math.round((provinceGarrison(province)+armiesAt(province).reduce((sum,a)=>sum+a.troops,0))*factor*(1+p.fort*.3));
 }
 function invadeProvince(faction, target, power) {
   const p = state.provinces[target], stationed = armiesAt(target), strength = localDefense(target);

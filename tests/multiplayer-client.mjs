@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {parseHTML} from 'linkedom';
 import {worker,makeEnvironment} from './worker-harness.mjs';
 const env=makeEnvironment();const html=await readFile(new URL('../dist/index.html',import.meta.url),'utf8');
-const sources=await Promise.all(['world.js','supply.js','research.js','strategy.js','naming.js','armies.js','game.js','multiplayer.js','results.js'].map(f=>readFile(new URL('../dist/'+f,import.meta.url),'utf8')));
+const sources=await Promise.all(['world.js','garrisons.js','supply.js','research.js','strategy.js','naming.js','armies.js','game.js','multiplayer.js','results.js'].map(f=>readFile(new URL('../dist/'+f,import.meta.url),'utf8')));
 let nextUser=1;const nativeFetch=globalThis.fetch;
 globalThis.fetch=async(url,options)=>{assert.equal(url,'https://auth.shauryaswebsites.com/api/me');const id=options.headers.Cookie;return Response.json(id?{id}:null);};
 function client(storage=new Map(),cookie='user-'+nextUser++){
@@ -44,6 +44,10 @@ for(const viewer of [a,b]){
  viewer.get('show-defence').checked=false;viewer.get('show-defence').onchange();assert.equal(viewer.get('province-defences').getAttribute('display'),'none');
 }
 // Orders update both independent clients through the actual UI handlers.
+assert.match(a.get('actions').textContent,/Reinforce border garrison/);
+const beforeGarrison=a.run('state.provinces[13].garrison'),beforeGold=a.run('state.gold');
+await a.run('reinforceGarrison(13)');assert.equal(a.run('state.provinces[13].garrison'),beforeGarrison+25);assert.equal(a.run('state.gold'),beforeGold-50);
+await b.run('pollWorld()');assert.equal(b.run('multiplayer.snapshot.provinces[13].garrison'),beforeGarrison+25);
 const initialGold=a.run('state.gold');
 // Button handlers use addEventListener, so explicitly use the same public action function.
 await a.run('reinforceArmy()');assert.equal(a.run('state.gold'),initialGold-50);await b.run('pollWorld()');assert.equal(b.run('multiplayer.snapshot.armies.find(a=>a.owner!==multiplayer.snapshot.you).troops'),120);
@@ -81,7 +85,7 @@ const empireHost=client();await empireHost.get('multiplayer-button').onclick();e
 const empireCode=empireHost.run('multiplayer.session.code');for(let i=0;i<2;i++){const guestEmpire=client();await guestEmpire.get('multiplayer-button').onclick();guestEmpire.get('kingdom-name').value='Empire Guest '+i;guestEmpire.get('world-invite').value='http://127.0.0.1:4173/?world='+empireCode;await guestEmpire.get('world-form').onsubmit({preventDefault(){}});assert.equal(guestEmpire.run('multiplayer.snapshot.mode'),'established-empires');assert.equal(guestEmpire.get('progresscount').textContent,'300 / 372');await empireHost.run('pollWorld()');assert.equal(empireHost.get('start-world').disabled,i===0);}
 await empireHost.get('start-world').onclick();assert.equal(empireHost.run('multiplayer.snapshot.phase'),'playing');empireHost.get('help').onclick();assert.match(empireHost.get('modalbody').textContent,/first to reach 372 provinces wins/);assert(!empireHost.get('modalbody').textContent.includes('Rival invasions begin'));assert.match(empireHost.get('modalbody').textContent,/Starting resources: 6 farms, 6 markets, 3 armies of 150 troops, 1,200 gold and 2,000 provisions/);empireHost.get('leave-world').onclick();assert.equal(empireHost.get('progresscount').textContent,'2 / 72');assert.match(empireHost.document.querySelector('.kingdom p').textContent,/72 provinces/);
 console.log('PASS: Established Empires creation/join UI, 300/372 progress, exactly-three-player start and mode-specific help; single-player restores Classic goal.');
-const pocket=client();pocket.run(`state=initial();state.supplyVersion=1;state.provinces.forEach(p=>{p.owner='free';p.foodStock=0;});const distant=geometry.find(p=>p.id!==13&&!geometry[13].neighbors.includes(p.id)).id;state.provinces[13].owner='player';state.provinces[distant].owner='player';state.provinces[distant].foodStock=10000;state.armies=[{id:1,name:'Encircled',province:13,troops:1000,moves:3},{id:2,name:'Supplied',province:distant,troops:90,moves:3}];state.activeArmyId=1;state.nextArmyId=3;selected=13;render();`);assert.match(pocket.get('march-panel').textContent,/Connected supply: 1 provinces/);assert.match(pocket.get('march-panel').textContent,/820 troops at risk/);pocket.run('endTurn()');assert.equal(pocket.run('state.armies.find(a=>a.id===1).troops'),180);assert.equal(pocket.run('state.armies.find(a=>a.id===2).troops'),90);assert(pocket.run('state.food>9000'));
+const pocket=client();pocket.run(`state=initial();state.supplyVersion=1;state.provinces.forEach(p=>{p.owner='free';p.foodStock=0;});const distant=geometry.find(p=>p.id!==13&&!geometry[13].neighbors.includes(p.id)).id;state.provinces[13].owner='player';state.provinces[distant].owner='player';state.provinces[distant].foodStock=10000;state.armies=[{id:1,name:'Encircled',province:13,troops:1000,moves:3},{id:2,name:'Supplied',province:distant,troops:90,moves:3}];state.activeArmyId=1;state.nextArmyId=3;selected=13;render();`);assert.match(pocket.get('march-panel').textContent,/Connected supply: 1 provinces/);assert.match(pocket.get('march-panel').textContent,/964 troops at risk/);pocket.run('endTurn()');assert.equal(pocket.run('state.armies.find(a=>a.id===1).troops'),36);assert.equal(pocket.run('state.armies.find(a=>a.id===2).troops'),90);assert(pocket.run('state.food>9000'));
 console.log('PASS: single-player encircled supply warning and proportional local starvation despite plentiful distant reserves.');
 globalThis.fetch=nativeFetch;
 

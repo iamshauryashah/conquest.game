@@ -3,7 +3,7 @@ const elements=new Map();let storage={},creations=0;
 function element(){creations++;return{style:{},classList:{add(){},remove(){},toggle(){}},setAttribute(k,v){this[k]=v},appendChild(){},append(){},addEventListener(){},showModal(){this.open=true},close(){this.open=false}};}
 const ctx=vm.createContext({document:{getElementById(id){if(!elements.has(id))elements.set(id,element());return elements.get(id)},createElement:element,createElementNS:element},localStorage:{getItem:k=>storage[k]||null,setItem:(k,v)=>storage[k]=v},setTimeout:()=>0,clearTimeout(){}});
 const run=s=>vm.runInContext(s,ctx);
-for(const file of ['world.js','supply.js','research.js','naming.js','armies.js','game.js'])run(fs.readFileSync('dist/'+file,'utf8'));
+for(const file of ['world.js','garrisons.js','supply.js','research.js','naming.js','armies.js','game.js'])run(fs.readFileSync('dist/'+file,'utf8'));
 assert.equal(run('geometry.length'),900);assert.equal(run('new Set(geometry.map(p=>p.name)).size'),900);
 assert(run('geometry.every(p=>p.d.startsWith("M")&&!p.d.includes("NaN")&&p.area>50&&p.neighbors.length>0&&p.neighbors.every(n=>geometry[n].neighbors.includes(p.id)))'));
 assert.equal(run('(()=>{let seen=new Set([0]),queue=[0];while(queue.length)for(let n of geometry[queue.shift()].neighbors)if(!seen.has(n)){seen.add(n);queue.push(n)}return seen.size})()'),900);
@@ -85,3 +85,10 @@ console.log('PASS: locating an army shades its current province and selecting an
 run('state=initial();setArmyNamingStyle("ordinal")');assert.equal(run('activeArmy().name'),'1st Army');run('splitArmy(30)');assert.equal(run('activeArmy().name'),'2nd Army');run('renameArmy(1,"The Silver Guard");setArmyNamingStyle("shock")');assert.equal(run('state.armies[0].name'),'The Silver Guard');assert.equal(run('state.armies[1].name'),'1st Shock Army');assert.equal(run('setArmyNamingStyle("invalid")'),false);
 run('save();state=loadCampaign(JSON.parse(localStorage.getItem("crown-conquest-v1")))');assert.equal(run('state.armyNameStyle'),'shock');assert.equal(run('state.armies[0].autoName'),false);assert.equal(run('state.armies[0].name'),'The Silver Guard');assert.equal(run('state.armies[1].name'),'1st Shock Army');
 console.log('PASS: solo naming styles, custom-name preservation and saved naming preferences.');
+
+run('state=initial();state.gold=1000;selected=13');
+assert(run('reinforceGarrison(13)'));assert.equal(run('state.gold'),950);
+run('state.provinces[13].garrison=200;geometry[13].neighbors.forEach(n=>state.provinces[n].owner="player")');
+assert.equal(run('provinceGarrison(13)'),5);assert.equal(run('reinforceGarrison(13)'),false);
+assert.equal(run('state.provinces[13].garrison'),200);
+run('state.provinces[geometry[13].neighbors[0]].owner="free"');assert.equal(run('provinceGarrison(13)'),200);

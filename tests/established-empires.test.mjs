@@ -36,7 +36,7 @@ test('new empires get equal developed settlements, distinct supplied armies and 
   const region=globalThis.ConquestSupply.at(w.provinces,TOPOLOGY,p.id,p.capital,armies);assert.equal(region.provinces.length,300);assert.equal(region.stock,2000);assert.equal(region.troops,450);assert.equal(region.atRisk,0);
  }
  applyAction(w,'p1','start');const harvests=w.players.map(p=>globalThis.ConquestSupply.at(w.provinces,TOPOLOGY,p.id,p.capital,w.armies.filter(a=>a.owner===p.id)).harvest);
- advanceSeason(w);for(const [i,p]of w.players.entries()){assert.equal(p.gold,1200+300*26+6*20);assert.equal(p.food,2000+harvests[i]-300*2-45);assert(w.armies.filter(a=>a.owner===p.id).every(a=>a.troops===150));}
+ advanceSeason(w);for(const [i,p]of w.players.entries()){assert.equal(p.gold,1200+300*26+6*20);assert.equal(p.food,2000+harvests[i]-300*2-225);assert(w.armies.filter(a=>a.owner===p.id).every(a=>a.troops===150));}
 });
 test('saved starting packages persist, rejoining never replenishes them, and older lobbies stay unchanged',()=>{
  const w=JSON.parse(JSON.stringify(setup()));applyAction(w,'p1','start');applyAction(w,'p1','reinforce',{armyId:w.armies[0].id,province:w.players[0].capital});

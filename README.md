@@ -86,7 +86,7 @@ Choose **Established Empires** in the Mode selector when creating a world. Exact
 
 Each army draws food only from adjacent, connected provinces belonging to its own country. Provinces hold local food stores; an encircled pocket keeps its own stores and harvest but cannot draw on distant friendly lands or enemy land. Marching and attacks also spend food from the army's connected territory.
 
-At each season's harvest, every pocket pays its province upkeep (2 food per province), then feeds its armies at 1 food per 10 troops, rounded up for the pocket. If it cannot feed everyone, all armies in that pocket lose troops proportionally until the survivors can be fed. Reconnecting friendly territory reconnects supplies. Select an army to see its local supply and next-season starvation warning.
+At each season's harvest, every pocket pays its province upkeep (2 food per province), then feeds its armies at 1 food per 2 troops, rounded up for the pocket. If it cannot feed everyone, all armies in that pocket lose troops proportionally until the survivors can be fed. Reconnecting friendly territory reconnects supplies. Select an army to see its local supply and next-season starvation warning.
 
 Older saves migrate their existing food reserves across currently owned provinces once; subsequent captures and encirclements keep stores local. The provisions header shows the total across the country, not the amount available to every individual army.
 
@@ -137,3 +137,5 @@ All 900 provinces are assigned, and no starting territory differs by more than o
 ### Campaign results
 
 When a multiplayer campaign ends, the winner receives a full-screen crown celebration with animated confetti, congratulations and a synthesized fanfare. Other players receive a gentler animated screen naming the winning kingdom and encouraging another campaign. **View final map** closes the screen; **Play again** opens multiplayer setup without deleting the finished world. Results appear once per campaign visit and can appear again when deliberately resuming a finished world. Reduced-motion preferences disable decorative animations. Browsers may require selecting **Play fanfare** before allowing sound; **Stop sound**, dismissal and leaving the world stop playback.
+
+Border provinces can be reinforced from their province panel: 50 gold adds up to 25 garrison troops, capped at 250. A border touches land owned by another realm or neutral land. Interior garrisons contribute at most 5 defenders; their reserve is retained and returns when the province becomes a border again. Stationed armies always defend at full strength.

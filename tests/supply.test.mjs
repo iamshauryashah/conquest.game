@@ -9,7 +9,7 @@ test('encircled pockets cannot use food from richer disconnected friendly land o
  const p=land();p[3].foodStock=10000;p[2].foodStock=10000;
  assert.equal(S.at(p,map,'a',0).stock,0);assert.equal(S.spend(p,map,'a',0,3),false);assert.equal(p[3].foodStock,10000);
  const armies=[{id:1,name:'One',province:0,troops:1000},{id:2,name:'Two',province:1,troops:500},{id:3,name:'Safe',province:4,troops:1000}];
- const losses=S.settle(p,map,'a',armies);assert.deepEqual(armies.map(a=>a.troops),[240,120,1000]);assert.equal(losses.length,2);assert(armies[0].troops+armies[1].troops<=36*10);assert.equal(S.at(p,map,'a',0).stock,0);assert(S.at(p,map,'a',4).stock>9000);assert.equal(p[2].foodStock,10000);
+ const losses=S.settle(p,map,'a',armies);assert.deepEqual(armies.map(a=>a.troops),[48,24,1000]);assert.equal(losses.length,2);assert(armies[0].troops+armies[1].troops<=36*2);assert.equal(S.at(p,map,'a',0).stock,0);assert(S.at(p,map,'a',4).stock>9000);assert.equal(p[2].foodStock,10000);
 });
 test('cutting and reconnecting a corridor changes supply access without moving stocks',()=>{
  const p=land();p[2].owner='a';p[4].foodStock=100;assert.equal(S.at(p,map,'a',0).stock,100);
@@ -17,8 +17,8 @@ test('cutting and reconnecting a corridor changes supply access without moving s
  p[2].owner='a';assert(S.spend(p,map,'a',0,15));assert.equal(S.at(p,map,'a',4).stock,85);
 });
 test('local stores and farms feed only their own connected pocket; zero supply can wipe out armies',()=>{
- const p=land();p[0].farm=1;const armies=[{id:1,name:'Farms',province:0,troops:700},{id:2,name:'No land',province:2,troops:100}];S.settle(p,map,'a',armies);assert.equal(armies[0].troops,610);assert.equal(armies[1].troops,0);
- const small=[{id:1,province:0,troops:1},{id:2,province:0,troops:2},{id:3,province:0,troops:997}];p[0].farm=0;S.settle(p,map,'a',small);assert.equal(small.reduce((n,a)=>n+a.troops,0),360);assert(small.every(a=>a.troops>=0));
+ const p=land();p[0].farm=1;const armies=[{id:1,name:'Farms',province:0,troops:700},{id:2,name:'No land',province:2,troops:100}];S.settle(p,map,'a',armies);assert.equal(armies[0].troops,122);assert.equal(armies[1].troops,0);
+ const small=[{id:1,province:0,troops:1},{id:2,province:0,troops:2},{id:3,province:0,troops:997}];p[0].farm=0;S.settle(p,map,'a',small);assert.equal(small.reduce((n,a)=>n+a.troops,0),72);assert(small.every(a=>a.troops>=0));
 });
 test('legacy reserves migrate once and remain local through save/reload and further cuts',()=>{
  const p=land(),account={food:151};delete p[0].foodStock;S.ensure(p,'a',account);assert.equal(account.food,151);const restored=JSON.parse(JSON.stringify({p,account}));S.ensure(restored.p,'a',restored.account);assert.equal(restored.account.food,151);
@@ -31,6 +31,6 @@ for(const mode of ['classic','established-empires'])test(`${mode}: server applie
  for(const p of w.provinces){p.owner='p2';p.foodStock=0;p.farm=0;}w.provinces[home].owner='p1';w.provinces[far].owner='p1';w.provinces[far].foodStock=10000;
  const a=w.armies.find(a=>a.owner==='p1');w.armies=[a];a.province=home;a.troops=1000;prepareSupply(w);
  const target=TOPOLOGY[home].neighbors[0];assert.throws(()=>applyAction(w,'p1','march',{armyId:a.id,target}),/connected territory/);assert.equal(w.provinces[far].foodStock,10000);
- advanceSeason(w);const food=(TOPOLOGY[home].terrain==='Farmland'?35:20)-2;assert.equal(a.troops,food*10);assert.equal(w.provinces[home].foodStock,0);assert(w.provinces[far].foodStock>=10000);
+ advanceSeason(w);const food=(TOPOLOGY[home].terrain==='Farmland'?35:20)-2;assert.equal(a.troops,food*2);assert.equal(w.provinces[home].foodStock,0);assert(w.provinces[far].foodStock>=10000);
  const view=publicState(w,'p1');assert(!Object.hasOwn(view.provinces[target],'foodStock'));assert(Object.hasOwn(view.provinces[home],'foodStock'));
 });

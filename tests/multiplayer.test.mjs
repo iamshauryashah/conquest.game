@@ -25,7 +25,7 @@ test('AI annexations downgrade captured free-land walls too',()=>{const w=setup(
 for(const mode of ['classic','established-empires'])test(mode+': three fortification levels cost 60/80/150 and defend at +30/+60/+90 percent',()=>{
  const w=createWorld('FORT2345',mode);for(let i=0;i<(mode==='classic'?2:3);i++)joinWorld(w,'Fort Kingdom '+i,'fort-account-'+i);applyAction(w,'p1','start');
  const i=w.players[0].capital,terrain=TOPOLOGY[i].terrain,factor=terrain==='Mountains'?1.55:terrain==='Hills'?1.2:terrain==='Forest'?1.15:1;
- const strength=(w.provinces[i].garrison+w.armies.filter(a=>a.province===i).reduce((sum,a)=>sum+a.troops,0))*factor;w.players[0].gold=1000;
+ const strength=(publicState(w,'p1').provinces[i].garrison+w.armies.filter(a=>a.province===i).reduce((sum,a)=>sum+a.troops,0))*factor;w.players[0].gold=1000;
  for(const [level,gold] of [[1,940],[2,860],[3,710]]){applyAction(w,'p1','upgrade',{province:i,type:'fort'});assert.equal(w.provinces[i].fort,level);assert.equal(w.players[0].gold,gold);assert.equal(defense(w,i),Math.round(strength*(1+level*.3)));}
  throws(()=>applyAction(w,'p1','upgrade',{province:i,type:'fort'}),400);assert.equal(w.players[0].gold,710);assert.equal(publicState(JSON.parse(JSON.stringify(w)),'p1').provinces[i].fort,3);
  w.provinces[i].fort=2;w.players[0].gold=149;throws(()=>applyAction(w,'p1','upgrade',{province:i,type:'fort'}),400);assert.equal(w.provinces[i].fort,2);assert.equal(w.players[0].gold,149);
@@ -59,4 +59,21 @@ for(const mode of ['classic','established-empires','grand-strategy'])test(mode+'
 test('ordinal names handle teens, hundreds and custom-name collisions',()=>{
  const n=globalThis.ConquestNaming;assert.deepEqual([1,2,3,4,11,12,13,21,22,23,111,112,113].map(n.ordinal),['1st','2nd','3rd','4th','11th','12th','13th','21st','22nd','23rd','111th','112th','113th']);
  const armies=[{name:'Royal Army'},{name:'1st Shock Army',autoName:false},{name:'Army 7'}];n.apply(armies,'shock');assert.deepEqual(armies.map(a=>a.name),['2nd Shock Army','1st Shock Army','3rd Shock Army']);
+});
+
+for(const mode of ['classic','established-empires','grand-strategy'])test(mode+': border reinforcements obey ownership, treasury, cap and readiness; interior reserves follow the frontier',()=>{
+ let w=createWorld('GUARD234',mode);for(let i=0;i<(mode==='classic'?2:3);i++)joinWorld(w,'Guard '+i,'guard-'+i);
+ if(mode==='grand-strategy')for(const p of w.players)applyAction(w,p.id,'deploy-ready',{ready:true});
+ applyAction(w,'p1','start');
+ const G=globalThis.ConquestGarrisons,border=TOPOLOGY.find(p=>w.provinces[p.id].owner==='p1'&&G.border(w.provinces,TOPOLOGY,p.id)).id;
+ const raw=w.provinces[border].garrison;w.players[0].gold=1000;
+ const oldDefense=defense(w,border);applyAction(w,'p1','garrison',{province:border});assert.equal(w.provinces[border].garrison,raw+25);assert.equal(w.players[0].gold,950);assert(defense(w,border)>oldDefense);
+ throws(()=>applyAction(w,'p2','garrison',{province:border}),403);
+ w.players[0].ready=true;throws(()=>applyAction(w,'p1','garrison',{province:border}),409);w.players[0].ready=false;
+ w.players[0].gold=49;throws(()=>applyAction(w,'p1','garrison',{province:border}),400);assert.equal(w.provinces[border].garrison,raw+25);assert.equal(w.players[0].gold,49);
+ w.players[0].gold=1000;w.provinces[border].garrison=240;applyAction(w,'p1','garrison',{province:border});assert.equal(w.provinces[border].garrison,250);throws(()=>applyAction(w,'p1','garrison',{province:border}),400);assert.equal(w.players[0].gold,950);
+ for(const n of TOPOLOGY[border].neighbors)w.provinces[n].owner='p1';
+ assert.equal(publicState(w,'p1').provinces[border].garrison,5);assert.equal(w.provinces[border].garrison,250);throws(()=>applyAction(w,'p1','garrison',{province:border}),400);
+ const a=w.armies.find(a=>a.owner==='p1');w.armies=w.armies.filter(b=>b.owner==='p1');a.province=border;const guarded=defense(w,border);a.province=TOPOLOGY[border].neighbors[0];assert(defense(w,border)<guarded);
+ w=JSON.parse(JSON.stringify(w));w.provinces[TOPOLOGY[border].neighbors[0]].owner='p2';assert.equal(publicState(w,'p1').provinces[border].garrison,250);assert.equal(w.players[0].gold,950);
 });

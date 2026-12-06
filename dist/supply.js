@@ -22,8 +22,8 @@ globalThis.ConquestSupply=Object.freeze((()=>{
   }
   const stranded=new Map();for(const a of armies){let region=byProvince.get(a.province);if(!region){region=stranded.get(a.province);if(!region){region={provinces:[],armies:[]};stranded.set(a.province,region);result.push(region);}}region.armies.push(a);}
   return result.map(region=>{
-   const stock=region.provinces.reduce((n,i)=>n+integer(provinces[i].foodStock),0),harvest=region.provinces.reduce((n,i)=>n+(map[i].terrain==='Farmland'?35:20)+integer(provinces[i].farm)*25,0),civilian=region.provinces.length*2,troops=region.armies.reduce((n,a)=>n+a.troops,0),upkeep=Math.ceil(troops/10),available=Math.max(0,stock+harvest-civilian);
-   return{...region,stock,harvest,civilian,troops,upkeep,atRisk:Math.max(0,troops-available*10)};
+   const stock=region.provinces.reduce((n,i)=>n+integer(provinces[i].foodStock),0),harvest=region.provinces.reduce((n,i)=>n+(map[i].terrain==='Farmland'?35:20)+integer(provinces[i].farm)*25,0),civilian=region.provinces.length*2,troops=region.armies.reduce((n,a)=>n+a.troops,0),upkeep=Math.ceil(troops/2),available=Math.max(0,stock+harvest-civilian);
+   return{...region,stock,harvest,civilian,troops,upkeep,atRisk:Math.max(0,troops-available*2)};
   });
  }
  function at(provinces,map,owner,province,armies=[]){return regions(provinces,map,owner,armies).find(r=>r.provinces.includes(province)||r.armies.some(a=>a.province===province))||{provinces:[],armies:[],stock:0,harvest:0,civilian:0,troops:0,upkeep:0,atRisk:0};}
@@ -35,14 +35,14 @@ globalThis.ConquestSupply=Object.freeze((()=>{
   const losses=[];
   for(const region of regions(provinces,map,owner,armies)){
    let available=Math.max(0,region.stock+region.harvest-region.civilian);
-   if(region.troops>available*10){
-    const capacity=Math.floor(available*10),allocations=region.armies.map((a,index)=>{const exact=capacity*a.troops/region.troops;return{a,index,keep:Math.floor(exact),fraction:exact-Math.floor(exact)};});
+   if(region.troops>available*2){
+    const capacity=Math.floor(available*2),allocations=region.armies.map((a,index)=>{const exact=capacity*a.troops/region.troops;return{a,index,keep:Math.floor(exact),fraction:exact-Math.floor(exact)};});
     let remaining=capacity-allocations.reduce((n,x)=>n+x.keep,0);
     for(const x of [...allocations].sort((a,b)=>b.fraction-a.fraction||a.index-b.index))if(remaining>0){x.keep++;remaining--;}
     for(const x of allocations){const lost=x.a.troops-x.keep;if(lost)losses.push({armyId:x.a.id,name:x.a.name,lost,province:x.a.province});x.a.troops=x.keep;}
    }
    const survivors=region.armies.reduce((n,a)=>n+a.troops,0);
-   distribute(provinces,region.provinces,Math.min(1e9,Math.max(0,available-Math.ceil(survivors/10))));
+   distribute(provinces,region.provinces,Math.min(1e9,Math.max(0,available-Math.ceil(survivors/2))));
   }
   return losses;
  }
