@@ -23,7 +23,7 @@ export class ConquestWorld extends DurableObject {
    let w=this.read();
    if(kind==='create'){
     if(w){const existing=w.players.find(p=>p.accountId===account);if(!existing||existing.id!==w.host)throw new GameError('World already exists.',409);return json(publicState(w,existing.id));}
-    w=createWorld(code,input.mode);const p=joinWorld(w,input.name,account);this.write(w);return json(publicState(w,p.id),201);
+    w=createWorld(code,input.mode,input.playerCount);const p=joinWorld(w,input.name,account);this.write(w);return json(publicState(w,p.id),201);
    }
    if(!w)throw new GameError('World not found. Ask the host for an invitation.',404);
    if(kind==='join'){const p=joinWorld(w,input.name,account);this.write(w);return json(publicState(w,p.id));}

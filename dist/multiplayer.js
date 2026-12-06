@@ -20,14 +20,14 @@ function invitationCode(value){
 async function openMultiplayer(){
  try{await accountRequest('/api/account/worlds');}catch(e){accountError(e);return;}
  const invite=new URL(location.href).searchParams.get('world');
- showModal('<span class="eyebrow">ONE REALM. RIVAL CROWNS.</span><h2>Play with friends</h2><p>Your kingdom saves automatically to your login account.</p><form id="world-form"><label class="splitlabel" for="kingdom-name">Kingdom name</label><input class="world-input" id="kingdom-name" maxlength="64" autocomplete="off" placeholder="The Silver Crown"><label class="splitlabel" for="world-mode">Mode <small>for new worlds</small></label><select id="world-mode" class="world-input"><option value="classic">Classic</option><option value="established-empires">Established Empires</option><option value="grand-strategy">Grand Strategy · Advanced</option></select><p id="mode-description">Classic: 2–4 players. Start with 2 provinces; first to 72 wins.</p><label class="splitlabel" for="world-invite">Invitation link <small>for joining</small></label><input class="world-input" id="world-invite" type="url" autocomplete="off" placeholder="Paste an invitation link"><p class="world-error" id="world-error" role="alert"></p><div class="world-form-actions"><button type="button" id="create-world" class="primary">Create world</button><button type="submit" id="join-world">Join world</button></div></form><button id="my-worlds" class="resume-world">My worlds</button>');
- $('world-mode').onchange=()=>{$('mode-description').textContent=$('world-mode').value==='grand-strategy'?'Grand Strategy: 3 players, 300 provinces each, first to 372. Mixed troop types, formations, morale, fatigue, experience, research, taxes, unrest, diplomacy and sieges. Place armies in the lobby; every player confirms deployment.':$('world-mode').value==='established-empires'?'Established Empires: exactly 3 players. Start with 300 provinces each in three equal pie-shaped realms; first to 372 wins. Each new empire gets 6 farms, 6 markets, 3 armies of 150 troops, 1,200 gold and 2,000 provisions.':'Classic: 2–4 players. Start with 2 provinces; first to 72 wins.';};
+ showModal('<span class="eyebrow">ONE REALM. RIVAL CROWNS.</span><h2>Play with friends</h2><p>Your kingdom saves automatically to your login account.</p><form id="world-form"><label class="splitlabel" for="kingdom-name">Kingdom name</label><input class="world-input" id="kingdom-name" maxlength="64" autocomplete="off" placeholder="The Silver Crown"><label class="splitlabel" for="world-mode">Mode <small>for new worlds</small></label><select id="world-mode" class="world-input"><option value="classic">Classic</option><option value="established-empires">Established Empires</option><option value="grand-strategy">Grand Strategy · Advanced</option></select><div id="world-player-count-settings" hidden><label class="splitlabel" for="world-player-count">Players</label><select id="world-player-count" class="world-input"><option value="2">2 players</option><option value="3" selected>3 players</option><option value="4">4 players</option><option value="5">5 players</option><option value="6">6 players</option><option value="7">7 players</option><option value="8">8 players</option></select></div><p id="mode-description">Classic: 2–4 players. Start with 2 provinces; first to 72 wins.</p><label class="splitlabel" for="world-invite">Invitation link <small>for joining</small></label><input class="world-input" id="world-invite" type="url" autocomplete="off" placeholder="Paste an invitation link"><p class="world-error" id="world-error" role="alert"></p><div class="world-form-actions"><button type="button" id="create-world" class="primary">Create world</button><button type="submit" id="join-world">Join world</button></div></form><button id="my-worlds" class="resume-world">My worlds</button>');
+ $('world-mode').onchange=updateWorldSettings;$('world-player-count').onchange=updateWorldSettings;updateWorldSettings();
  $('world-invite').value=invite?new URL(location.href).href:'';$('my-worlds').onclick=openAccountWorlds;
  $('create-world').onclick=()=>connectWorld('create');$('world-form').onsubmit=e=>{e.preventDefault();return connectWorld('join');};$('kingdom-name').focus();
 }
 async function connectWorld(mode,existing=null){
  if(multiplayer.busy)return;
- const nameValue=$('kingdom-name')?.value||'',gameMode=$('world-mode')?.value||'classic',reuse=mode==='create'&&worldAttempt?.name===nameValue&&worldAttempt?.mode===gameMode;
+ const nameValue=$('kingdom-name')?.value||'',gameMode=$('world-mode')?.value||'classic',playerCount=gameMode==='grand-strategy'?Number($('world-player-count')?.value||3):null,reuse=mode==='create'&&worldAttempt?.name===nameValue&&worldAttempt?.mode===gameMode&&worldAttempt?.playerCount===playerCount;
  const code=existing?.code||(mode==='create'?(reuse?worldAttempt.code:worldCode()):invitationCode($('world-invite')?.value));
  const error=$('world-error');if(error)error.textContent='';
  if(!/^[A-HJ-NP-Z2-9]{8}$/.test(code)){if(error)error.textContent='Paste a valid invitation link from this game.';return;}
@@ -35,11 +35,11 @@ async function connectWorld(mode,existing=null){
  const epoch=accountEpoch;multiplayer.busy=true;
  for(const id of ['create-world','join-world'])if($(id))$(id).disabled=true;
  try{
-  if(mode==='create')worldAttempt={code,name:nameValue,mode:gameMode};
+  if(mode==='create')worldAttempt={code,name:nameValue,mode:gameMode,playerCount};
   const session={code,account:true};
-  const snapshot=await worldFetch(session,mode==='resume'?'':mode,mode==='resume'?null:mode==='create'?{name:nameValue,mode:gameMode}:{name:nameValue});
+  const snapshot=await worldFetch(session,mode==='resume'?'':mode,mode==='resume'?null:mode==='create'?{name:nameValue,mode:gameMode,...(gameMode==='grand-strategy'?{playerCount}:{})}:{name:nameValue});
   if(epoch!==accountEpoch)return;
-  worldAttempt=null;setSession({...session,playerId:snapshot.you});multiplayer.snapshot=null;multiplayer.pending=null;
+  worldAttempt=null;if(typeof resetWorldResult==='function')resetWorldResult();setSession({...session,playerId:snapshot.you});multiplayer.snapshot=null;multiplayer.pending=null;
   applyWorld(snapshot,true);$('modal').close();startWorldPolling();toast(snapshot.phase==='lobby'?'Invite your friends, then start the campaign.':'Your kingdom is connected.');
  }catch(e){if(error)error.textContent=e.message;if(e.status===401)accountError(e);}
  finally{multiplayer.busy=false;for(const id of ['create-world','join-world'])if($(id))$(id).disabled=false;if(multiplayer.session)render();}
@@ -57,7 +57,7 @@ function applyWorld(snapshot,force=false){
 }
 function decorateWorld(){
  const snap=multiplayer.snapshot;if(!snap)return;const me=snap.players.find(p=>p.id===snap.you),goal=snap.goal||72,minPlayers=snap.minPlayers||2;
- $('progresscount').textContent=me.lands+' / '+goal;$('progress').style.width=Math.min(100,me.lands/goal*100)+'%';$('rank').textContent=me.lands>=goal?'An empire, forged by you':snap.startProvinces===300?'An established empire':me.lands>=10?'A rising great power':me.lands>=5?'A kingdom on the rise':'A humble beginning';
+ $('progresscount').textContent=me.lands+' / '+goal;$('progress').style.width=Math.min(100,me.lands/goal*100)+'%';$('rank').textContent=me.lands>=goal?'An empire, forged by you':snap.mode!=='classic'?'An established empire':me.lands>=10?'A rising great power':me.lands>=5?'A kingdom on the rise':'A humble beginning';
  document.querySelector('.kingdom p').textContent=`Reach ${goal} provinces to claim the imperial crown.`;
  $('online-world').hidden=false;$('world-code-display').textContent=me.name;
  $('world-status').textContent=multiplayer.pending?'Order unconfirmed. Retry it to reconnect.':snap.phase==='lobby'?`${snap.modeTitle||'Classic'} · ${snap.players.length}/${snap.maxPlayers||4} players · Invite your friends`:snap.phase==='finished'?`${snap.players.find(p=>p.id===snap.winner)?.name||'A kingdom'} wins the crown!`:me.eliminated?'Your kingdom has fallen · Spectating':me.ready?'Ready · Waiting for the other kingdoms':'Campaign in progress';
@@ -70,11 +70,12 @@ function decorateWorld(){
  for(const b of document.querySelectorAll('#actions button,#march-panel button,#split-army,#merge-armies,.army-rename,.army-color-button'))if(blocked)b.disabled=true;
  $('endturn').textContent=me.ready?'Cancel ready':'Ready for next season';$('endturn').disabled=multiplayer.busy||!!multiplayer.pending||snap.phase!=='playing'||me.eliminated;
  $('savebadge').textContent=multiplayer.pending?'ORDER PENDING':'WORLD SYNCED';$('newgame').disabled=true;
- document.querySelector('.kingdom h2').textContent=me.name;document.querySelector('.campaignbar .eyebrow').textContent='MULTIPLAYER · '+(snap.modeTitle||'Classic');document.querySelector('.campaignbar h1').textContent=snap.startProvinces===300?'Three empires. One crown.':'A small kingdom. A great ambition.';document.querySelector('.campaignbar p').textContent=snap.startProvinces===300?'Begin with 300 provinces. Reach 372 to claim the crown.':'Build your lands. Rally your banners. Claim the crown.';
- const legend=document.querySelector('.legend');legend.innerHTML=snap.players.map(p=>`<span><i style="--c:${p.color}"></i>${escapeHTML(p.name)}</span>`).join('')+(snap.startProvinces===300?(snap.players.length<3?'<span><i style="--c:#d4cfb2"></i>Awaiting players</span>':''):'<span><i style="--c:#c39b85"></i>House Varyn</span><span><i style="--c:#b1adc3"></i>Frosthold</span><span><i style="--c:#d7c18b"></i>Sunreach</span><span><i style="--c:#d4cfb2"></i>Free lands</span>');
+ document.querySelector('.kingdom h2').textContent=me.name;document.querySelector('.campaignbar .eyebrow').textContent='MULTIPLAYER · '+(snap.modeTitle||'Classic');document.querySelector('.campaignbar h1').textContent=snap.mode!=='classic'?(snap.mode==='grand-strategy'?'Rival empires. One crown.':'Three empires. One crown.'):'A small kingdom. A great ambition.';document.querySelector('.campaignbar p').textContent=snap.mode!=='classic'?`Begin with ${startingProvinceRange(snap)} provinces. Reach ${goal} to claim the crown.`:'Build your lands. Rally your banners. Claim the crown.';
+ const legend=document.querySelector('.legend');legend.innerHTML=snap.players.map(p=>`<span><i style="--c:${p.color}"></i>${escapeHTML(p.name)}</span>`).join('')+(snap.mode!=='classic'?(snap.players.length<snap.maxPlayers?'<span><i style="--c:#d4cfb2"></i>Awaiting players</span>':''):'<span><i style="--c:#c39b85"></i>House Varyn</span><span><i style="--c:#b1adc3"></i>Frosthold</span><span><i style="--c:#d7c18b"></i>Sunreach</span><span><i style="--c:#d4cfb2"></i>Free lands</span>');
  if(snap.phase==='lobby')$('army-instruction').textContent='Select an army, select an owned province on the map, then use Place selected army here.';
  renderDeployment();renderCouncil();
- if(me.ready||snap.phase!=='playing')$('advice').textContent=snap.phase==='lobby'?(snap.startProvinces===300?'The host starts when all 3 kingdoms have joined. Each begins with 300 provinces; first to 372 wins.':'The host starts after 2–4 kingdoms have joined.'):snap.phase==='finished'?'Create another world to begin a new campaign.':'All surviving kingdoms must be ready before the season advances.';
+ if(me.ready||snap.phase!=='playing')$('advice').textContent=snap.phase==='lobby'?(snap.mode!=='classic'?`The host starts when all ${snap.maxPlayers} kingdoms have joined. Each begins with ${startingProvinceRange(snap)} provinces; first to ${goal} wins.`:'The host starts after 2–4 kingdoms have joined.'):snap.phase==='finished'?'Create another world to begin a new campaign.':'All surviving kingdoms must be ready before the season advances.';
+ if(typeof renderWorldResult==='function')renderWorldResult(snap);
 }
 async function sendWorldOrder(action,args={},retry=false){
  if(!multiplayer.session||multiplayer.busy||(!retry&&multiplayer.pending))return false;
@@ -96,7 +97,7 @@ async function pollWorld(){
 function startWorldPolling(){clearInterval(multiplayer.timer);multiplayer.timer=setInterval(pollWorld,2500);}
 function leaveWorld(force=false){
  if(multiplayer.busy&&force!==true){toast('Wait for your current order to finish.');return;}
- locatedArmyId=null;multiplayer.session=null;multiplayer.snapshot=null;multiplayer.pending=null;multiplayer.busy=false;clearInterval(multiplayer.timer);
+ if(typeof resetWorldResult==='function')resetWorldResult();locatedArmyId=null;multiplayer.session=null;multiplayer.snapshot=null;multiplayer.pending=null;multiplayer.busy=false;clearInterval(multiplayer.timer);
  try{state=loadCampaign(JSON.parse(localStorage.getItem('crown-conquest-v1')));}catch{state=initial();}
  document.querySelector('.kingdom p').textContent='Unite 72 provinces to claim the imperial crown.';FACTIONS.player={...originalFaction};$('online-world').hidden=true;$('newgame').disabled=false;document.querySelector('.kingdom h2').textContent='Alden';document.querySelector('.campaignbar .eyebrow').textContent='THE ALDEN CAMPAIGN';document.querySelector('.campaignbar h1').textContent='A small kingdom. A great ambition.';document.querySelector('.campaignbar p').textContent='Build your lands. Rally your banners. Claim the crown.';$('endturn').textContent='End season';document.querySelector('.legend').innerHTML='<span><i style="--c:#9caf83"></i>Your kingdom</span><span><i style="--c:#c39b85"></i>House Varyn</span><span><i style="--c:#b1adc3"></i>Frosthold</span><span><i style="--c:#d7c18b"></i>Sunreach</span><span><i style="--c:#d4cfb2"></i>Free lands</span>';
  selected=owned()[0]??13;camera={x:geometry[selected].x,y:geometry[selected].y};render();toast('Your single-player campaign is restored. You can resume your kingdom later.');
@@ -162,10 +163,10 @@ async function openAccountWorlds(){
 const soloHelp=$('help').onclick;
 $('help').onclick=()=>{
  soloHelp();const snap=multiplayer.snapshot;if(!snap)return;
- const paragraphs=$('modalbody').querySelectorAll('p');paragraphs[0].textContent=snap.startProvinces===300?(snap.mode==='grand-strategy'?'Grand Strategy':'Established Empires')+': 3 players begin with 300 provinces each. The first to reach 372 provinces wins.':`Reach ${snap.goal||72} provinces to become emperor.`;
+ const paragraphs=$('modalbody').querySelectorAll('p');paragraphs[0].textContent=snap.mode!=='classic'?(snap.mode==='grand-strategy'?'Grand Strategy':'Established Empires')+`: ${snap.maxPlayers} players begin with ${startingProvinceRange(snap)} provinces each. The first to reach ${snap.goal} provinces wins.`:`Reach ${snap.goal||72} provinces to become emperor.`;
  if(snap.startPackage){const p=snap.startPackage;paragraphs[0].textContent+=` Starting resources: ${p.farms} farms, ${p.markets} markets, ${p.armies} armies of ${p.troopsPerArmy} troops, ${p.gold.toLocaleString()} gold and ${p.food.toLocaleString()} provisions. One army starts at the capital and the others on the frontier, all ready to march.`;}
  paragraphs[paragraphs.length-1].textContent='Your multiplayer kingdom saves to your login account. All surviving players must be ready to advance the season.';
- if(snap.startProvinces===300)for(const item of $('modalbody').querySelectorAll('li'))if(item.textContent.includes('Rival invasions'))item.innerHTML=item.innerHTML.replace('Rival invasions begin in season six.','This mode has three player empires and no AI kingdoms.');
+ if(snap.mode!=='classic')for(const item of $('modalbody').querySelectorAll('li'))if(item.textContent.includes('Rival invasions'))item.innerHTML=item.innerHTML.replace('Rival invasions begin in season six.',`This mode has ${snap.maxPlayers} player empires and no AI kingdoms.`);
 };
 
 function renderDeployment(){
@@ -175,8 +176,8 @@ function renderDeployment(){
  panel.innerHTML=`<h2>Place your starting armies</h2><p>Select an army below, then select an owned province on the map. Placement is free while the lobby is open. ${snap.mode==='grand-strategy'?'Every player must confirm placement before the host can start.':'The host starts the campaign when everyone has finished.'}</p><p>${a?escapeHTML(a.name):'No army selected'} → ${escapeHTML(geometry[selected].name)}</p><button id="deploy-here" ${!a||!mine||blocked?'disabled':''}>Place selected army here</button><button id="deployment-ready" ${blocked?'disabled':''}>${me.deploymentReady?'Change placement':'Confirm placement'}</button><p>${me.deploymentReady?'Placement confirmed. Moving an army clears this confirmation.':'Choose your starting positions, then confirm placement.'}</p>`;
  $('deploy-here').onclick=()=>sendWorldOrder('deploy',{armyId:activeArmy()?.id,province:selected});$('deployment-ready').onclick=()=>sendWorldOrder('deploy-ready',{ready:!me.deploymentReady});
 }
-function advancedGuide(){return `<details class="combat-guide"><summary>Grand Strategy rules and formulas</summary>
-<p>Three empires begin with 300 provinces, 6 farms, 6 markets, 1,200 gold and 2,000 local provisions. Each of 3 armies starts with 80 infantry, 40 archers, 20 cavalry and 10 siege crew troops. First to 372 provinces wins. Every player confirms starting placement before the host starts.</p>
+function advancedGuide(){const snap=multiplayer.snapshot;return `<details class="combat-guide"><summary>Grand Strategy rules and formulas</summary>
+<p>${snap?.maxPlayers||3} empires begin with ${snap?startingProvinceRange(snap):'300'} provinces, 6 farms, 6 markets, 1,200 gold and 2,000 local provisions. Each of 3 armies starts with 80 infantry, 40 archers, 20 cavalry and 10 siege crew troops. First to ${snap?.goal||372} provinces wins. Every player confirms starting placement before the host starts.</p>
 <p><b>Troops:</b> infantry power 1; archers 1.25 (1.5 in forests); cavalry 1.6 in open country, 0.9 in forests, hills or mountains; siege crews 1.8 against walls, 0.5 in open battle, 0.6 defending. Recruiting adds 30 of the selected type: infantry 50, archers 75, cavalry 110, siege 140 gold. Recruitment lowers morale by 3. Ordinary Reinforce adds 30 infantry for 50 gold.</p>
 <p><b>Formation:</b> balanced is neutral; assault gives ×1.2 attack, ×0.85 defense; shield wall ×0.85 attack, ×1.2 defense; skirmish ×1.15 in forests, ×0.95 elsewhere. Change formation before using any moves.</p>
 <p><b>Army power</b> = weighted troops × formation × (0.5 + morale / 200) × (1 − fatigue / 200) × (1 + 0.08 × warfare level) × (1 + 0.05 × experience). The attacker then rolls ±15% luck. Defense = (garrison + defending army power) × terrain × (1 + 0.3 × wall level), rounded. Terrain: mountains ×1.55, hills ×1.2, forests ×1.15, others ×1.</p>
@@ -244,4 +245,14 @@ function openResearchMap(branch='warfare',level=null){
   await sendWorldOrder('research',{branch});
   if(multiplayer.snapshot?.code===code&&$('research-map')&&$('modal').hasAttribute('open'))openResearchMap(branch,level);
  };
+}
+
+function startingProvinceRange(snap){return snap.startProvincesMax&&snap.startProvincesMax!==snap.startProvinces?`${snap.startProvinces}–${snap.startProvincesMax}`:String(snap.startProvinces);}
+function grandSetupDescription(count){
+ const low=Math.floor(geometry.length/count),high=Math.ceil(geometry.length/count),range=low===high?String(low):`${low}–${high}`;
+ return `Grand Strategy: ${count} players, ${range} provinces each in connected pie-shaped realms; first to ${Math.ceil(high*1.24)} wins. Mixed troop types, formations, morale, fatigue, experience, research, taxes, unrest, diplomacy and sieges. Place armies in the lobby; every player confirms deployment.`;
+}
+function updateWorldSettings(){
+ const mode=$('world-mode').value,advanced=mode==='grand-strategy';$('world-player-count-settings').hidden=!advanced;$('world-player-count').disabled=!advanced;
+ $('mode-description').textContent=advanced?grandSetupDescription(Number($('world-player-count').value||3)):mode==='established-empires'?'Established Empires: exactly 3 players. Start with 300 provinces each in three equal pie-shaped realms; first to 372 wins. Each new empire gets 6 farms, 6 markets, 3 armies of 150 troops, 1,200 gold and 2,000 provisions.':'Classic: 2–4 players. Start with 2 provinces; first to 72 wins.';
 }

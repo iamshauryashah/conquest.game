@@ -91,3 +91,19 @@ test('level-ten logistics always consumes food and existing in-progress projects
  const old=setup(),oldPlayer=old.players[0];oldPlayer.strategy.tech.warfare=2;oldPlayer.strategy.project={branch:'warfare',level:3,remaining:1};
  const restored=JSON.parse(JSON.stringify(old));advanceSeason(restored);assert.equal(restored.players[0].strategy.tech.warfare,3);assert.equal(restored.players[0].strategy.project,null);
 });
+for(let seats=2;seats<=8;seats++)test(`Grand Strategy: ${seats} player sectors divide all 900 provinces evenly and stay connected`,()=>{
+ let w=createWorld('ABCDEFGH','grand-strategy',seats);const low=Math.floor(900/seats),high=Math.ceil(900/seats),goal=Math.ceil(high*1.24);
+ for(let i=0;i<seats;i++){joinWorld(w,'Kingdom '+i,'count-account-'+i);w=JSON.parse(JSON.stringify(w));}
+ const view=publicState(w,'p1');assert.equal(view.minPlayers,seats);assert.equal(view.maxPlayers,seats);assert.equal(view.startProvinces,low);assert.equal(view.startProvincesMax,high);assert.equal(view.goal,goal);
+ assert.equal(w.provinces.filter(p=>p.owner==='free').length,0);assert.equal(new Set(w.players.map(p=>p.color)).size,seats);
+ const sizes=[];for(const p of w.players){const ids=w.provinces.flatMap((s,i)=>s.owner===p.id?[i]:[]),seen=new Set([p.capital]),q=[p.capital];for(const i of q)for(const n of TOPOLOGY[i].neighbors)if(w.provinces[n].owner===p.id&&!seen.has(n)){seen.add(n);q.push(n);}assert.equal(seen.size,ids.length);assert(ids.length===low||ids.length===high);sizes.push(ids.length);assert.equal(w.armies.filter(a=>a.owner===p.id).length,3);assert(w.armies.filter(a=>a.owner===p.id).every(a=>w.provinces[a.province].owner===p.id));}
+ assert.equal(sizes.reduce((n,x)=>n+x,0),900);assert(Math.max(...sizes)-Math.min(...sizes)<=1);if(seats===5)assert(sizes.every(n=>n===180));
+ assert.throws(()=>joinWorld(w,'Extra','extra-account'));
+ assert.throws(()=>applyAction(w,'p1','start'),/confirm/);for(const p of w.players)applyAction(w,p.id,'deploy-ready',{ready:true});applyAction(w,'p1','start');for(const p of w.players)applyAction(w,p.id,'ready',{ready:true});assert.equal(w.turn,1);assert.equal(w.phase,'playing');
+});
+test('Grand Strategy player count is validated and immutable; old three-player saves keep their allocation',()=>{
+ for(const count of [0,1,9,100,2.5,'5',null,{},NaN])assert.throws(()=>createWorld('ABCDEFGH','grand-strategy',count));
+ assert.throws(()=>createWorld('ABCDEFGH','classic',5));assert.throws(()=>createWorld('ABCDEFGH','established-empires',5));
+ let old=createWorld('ABCDEFGH','grand-strategy');delete old.playerCount;old.empireLayout='radial-v1';joinWorld(old,'First','legacy-first');const savedLand=old.provinces.flatMap((p,i)=>p.owner==='p1'?[i]:[]);old=JSON.parse(JSON.stringify(old));joinWorld(old,'Second','legacy-second');joinWorld(old,'Third','legacy-third');assert(old.players.every(p=>old.provinces.filter(s=>s.owner===p.id).length===300));assert.equal(publicState(old,'p1').goal,372);assert.deepEqual(old.provinces.flatMap((p,i)=>p.owner==='p1'?[i]:[]),savedLand);
+ const w=createWorld('ABCDEFGH','grand-strategy',5);joinWorld(w,'Host','host');assert.throws(()=>applyAction(w,'p1','player-count',{playerCount:3}));assert.equal(w.playerCount,5);
+});

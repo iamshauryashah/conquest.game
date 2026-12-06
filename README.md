@@ -98,7 +98,7 @@ In any multiplayer lobby, select an army and click an owned province, then **Pla
 
 ### Grand Strategy (advanced multiplayer)
 
-Select **Grand Strategy · Advanced** when creating a multiplayer world. Three players begin in equal, connected pie sectors of 300 provinces. First to 372 wins. Each receives the Established Empires starting economy and three mixed armies: 80 infantry, 40 archers, 20 cavalry and 10 siege crew troops each.
+Select **Grand Strategy · Advanced** when creating a multiplayer world. Choose 2–8 players when creating the world. The 900 provinces are divided into connected pie sectors as evenly as possible; for example, five players receive 180 each. The shared victory target is 124% of the largest starting sector, rounded up (224 for five players). Each receives the Established Empires starting economy and three mixed armies: 80 infantry, 40 archers, 20 cavalry and 10 siege crew troops each.
 
 The **Grand Strategy council** provides troop recruitment, four formations, rest, four research branches with ten named levels each, tax policy, unrest and treasury projections, mutually accepted trade agreements and truces, and adjacent wall-breaching sieges. Combat includes morale, fatigue and veteran experience as well as terrain, walls, research and ±15% luck. Food remains local to connected friendly territory. High taxes can cause provinces to rebel. All decisions, ownership checks, resources, treaties, research, combat and deployment are validated and saved by the server.
 
@@ -117,3 +117,23 @@ Research is sequential with one active project per kingdom. Levels 1–3 take 2 
 Warfare grants +8% army power per level, Commerce +10% tax income per level, and Engineering +20% siege garrison damage per level. Logistics preserves the original 10 percentage points per level through level 3, then adds 4 points per level to reach 58% less march/attack food at level 10. Server and client use the same formula and round food costs up, so orders always consume food.
 
 Existing research progress and saved in-progress project timers are retained.
+
+### Grand Strategy player counts
+
+Select **Grand Strategy · Advanced**, then choose **Players** (2–8) before creating the world. The lobby reserves exactly that number of kingdoms; all must join and confirm deployment before the host starts. The player count is saved with the world and cannot change after creation. Existing worlds and partially joined older lobbies retain their original three-player allocation.
+
+| Players | Starting provinces each | Victory target |
+| --- | --- | --- |
+| 2 | 450 | 558 |
+| 3 | 300 | 372 |
+| 4 | 225 | 279 |
+| 5 | 180 | 224 |
+| 6 | 150 | 186 |
+| 7 | 128–129 | 160 |
+| 8 | 112–113 | 141 |
+
+All 900 provinces are assigned, and no starting territory differs by more than one province. Each realm remains connected and receives the same farms, markets, mixed armies, gold and provisions as other players. Kingdom colors support all eight seats. Classic and Established Empires keep their existing player limits.
+
+### Campaign results
+
+When a multiplayer campaign ends, the winner receives a full-screen crown celebration with animated confetti, congratulations and a synthesized fanfare. Other players receive a gentler animated screen naming the winning kingdom and encouraging another campaign. **View final map** closes the screen; **Play again** opens multiplayer setup without deleting the finished world. Results appear once per campaign visit and can appear again when deliberately resuming a finished world. Reduced-motion preferences disable decorative animations. Browsers may require selecting **Play fanfare** before allowing sound; **Stop sound**, dismissal and leaving the world stop playback.

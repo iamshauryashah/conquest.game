@@ -34,5 +34,14 @@ try{
  assert.equal((await req('/api/worlds/BTLR7XQ9','GET',null,'target')).status,200);
  const forged=await publicWorker.fetch(new Request('https://conquest.shauryaswebsites.com/api/account/worlds',{headers:{'X-Shaurya-User-Id':'target','X-Shaurya-Avatar':'thegoodShaurya',Cookie:'target'}}),env);assert.equal(forged.status,401);
  assert.equal((await publicWorker.fetch(new Request('https://conquest.shauryaswebsites.com/'),env)).status,200);
+ // Configured seats must survive the real Worker and SQLite round-trips.
+ const countBase='/api/worlds/NPQRSTUV';
+ const hostCount=await req(countBase+'/create','POST',{name:'Count Host',mode:'grand-strategy',playerCount:5},'user-count-0');assert.equal(hostCount.status,201);assert.equal(hostCount.data.maxPlayers,5);assert.equal(hostCount.data.players[0].lands,180);assert.equal(hostCount.data.goal,224);
+ for(let i=1;i<5;i++)assert.equal((await req(countBase+'/join','POST',{name:'Count Rival '+i},'user-count-'+i)).status,200);
+ assert.equal((await req(countBase+'/join','POST',{name:'Too many'},'user-count-5')).status,409);
+ for(let i=0;i<5;i++){const current=(await req(countBase,'GET',null,'user-count-'+i)).data;assert(current.players.every(p=>p.lands===180));assert.equal((await req(countBase+'/action','POST',{action:'deploy-ready',args:{ready:true},revision:current.revision,requestId:'count-deploy-ready-'+i},'user-count-'+i)).status,200);}
+ const current=(await req(countBase,'GET',null,'user-count-0')).data;const started=await req(countBase+'/action','POST',{action:'start',args:{},revision:current.revision,requestId:'count-start-game-0000'},'user-count-0');assert.equal(started.status,200);assert.equal(started.data.phase,'playing');assert.equal(started.data.players.length,5);assert.equal(started.data.goal,224);
+ for(const count of [1,9,2.5,'5',null])assert.equal((await req('/api/worlds/VWXYZ234/create','POST',{name:'Invalid count',mode:'grand-strategy',playerCount:count},'alice')).status,400);
+ console.log('PASS: configurable five-player Grand Strategy creation/join/start, SQLite persistence, admission caps and invalid count rejection.');
  console.log('PASS: login-only worlds, no bearer access, account ownership, cross-device resume, host authority, reserved The Battle campaign and repeated provisioning.');
 }finally{globalThis.fetch=nativeFetch;}

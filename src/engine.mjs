@@ -8,7 +8,7 @@ export const TOPOLOGY=map;
 export class GameError extends Error { constructor(message,status=400){super(message);this.status=status;} }
 const fail=(condition,message,status=400)=>{if(condition)throw new GameError(message,status);};
 const FORT_COSTS=[60,80,150];
-const colors=['#78b894','#dca16d','#8eade0','#d58baa'];
+const colors=['#78b894','#dca16d','#8eade0','#d58baa','#b58bd4','#ddc467','#65bfcf','#c78962'];
 const armyColors=['#63c9bc','#eea15f','#9db5ff','#e985ac','#d3c960','#ae94dc','#83ca78','#e67765','#71bbdf','#dba9d7','#b9c792','#dbc19f'];
 const int=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
 function name(value,max=32){fail(typeof value!=='string','Enter a name.');const s=value.normalize('NFC').replace(/\s+/g,' ').trim();fail(!s||Array.from(s).length>max,`Use 1–${max} characters.`);return s;}
@@ -17,16 +17,27 @@ export const MODES=Object.freeze({
  'grand-strategy':Object.freeze({id:'grand-strategy',title:'Grand Strategy',minPlayers:3,maxPlayers:3,goal:372,startProvinces:300}),
  'established-empires':Object.freeze({id:'established-empires',title:'Established Empires',minPlayers:3,maxPlayers:3,goal:372,startProvinces:300})
 });
-export const worldRules=w=>MODES[Object.hasOwn(MODES,w.mode)?w.mode:'classic'];
+export const worldRules=w=>{
+ const base=MODES[Object.hasOwn(MODES,w.mode)?w.mode:'classic'];
+ if(w.mode!=='grand-strategy'||!int(w.playerCount,2,8))return base;
+ const startProvinces=Math.floor(map.length/w.playerCount),startProvincesMax=Math.ceil(map.length/w.playerCount);
+ return{...base,minPlayers:w.playerCount,maxPlayers:w.playerCount,startProvinces,startProvincesMax,goal:Math.ceil(startProvincesMax*1.24)};
+};
 // Preserve the original strip allocation for saved lobbies created before radial empires.
 const imperialRegions=[...map].sort((a,b)=>
  (a.x+120*Math.sin(a.y/270)+60*Math.sin(a.y/120))-(b.x+120*Math.sin(b.y/270)+60*Math.sin(b.y/120))||a.id-b.id
 ).map(p=>p.id);
-// Count provinces around the center so each contiguous pie sector contains exactly 300.
+// Sort around the center for radial realms; the original three-sector layout is retained for saved worlds.
 const empireCenter={x:map.reduce((sum,p)=>sum+p.x,0)/map.length,y:map.reduce((sum,p)=>sum+p.y,0)/map.length};
 const sectorAngle=p=>(Math.atan2(p.y-empireCenter.y,p.x-empireCenter.x)+Math.PI*5/6+Math.PI*2)%(Math.PI*2);
 const radialRegions=[...map].sort((a,b)=>sectorAngle(a)-sectorAngle(b)||a.id-b.id).map(p=>p.id);
-export const empireProvinces=(slot,layout='radial-v1')=>(layout==='radial-v1'?radialRegions:imperialRegions).slice(slot*300,(slot+1)*300);
+// A six-degree rotation avoids isolated provinces in the eight-sector allocation.
+const eightPlayerRegions=[...map].sort((a,b)=>((sectorAngle(a)+Math.PI/30)%(Math.PI*2))-((sectorAngle(b)+Math.PI/30)%(Math.PI*2))||a.id-b.id).map(p=>p.id);
+export const empireProvinces=(slot,layout='radial-v1',count=3)=>{
+ const regions=layout==='radial-v2'?(count===8?eightPlayerRegions:radialRegions):layout==='radial-v1'?radialRegions:imperialRegions;
+ const size=Math.floor(map.length/count),extra=map.length%count,start=slot*size+Math.min(slot,extra);
+ return regions.slice(start,start+size+(slot<extra?1:0));
+};
 const IMPERIAL_START=Object.freeze({farms:6,markets:6,armies:3,troopsPerArmy:150,gold:1200,food:2000});
 // Spread settlements through the realm and place field armies on separate frontier provinces.
 function startingSites(candidates,count,capital){
@@ -37,9 +48,10 @@ function startingSites(candidates,count,capital){
  }
  return sites;
 }
-export function createWorld(code,mode='classic'){
+export function createWorld(code,mode='classic',playerCount=3){
  fail(typeof mode!=='string'||!Object.hasOwn(MODES,mode),'Choose a valid game mode.');
- return{schema:1,code,mode,empireLayout:mode!=='classic'?'radial-v1':null,startPackage:mode!=='classic'?{...IMPERIAL_START}:null,phase:'lobby',revision:0,turn:0,seed:9328,host:null,players:[],armies:[],nextPlayerId:1,nextArmyId:1,winner:null,requests:[],logs:[],provinces:map.map((p,i)=>({owner:mode!=='classic'?'free':p.owner==='player'?'free':p.owner,garrison:25+i*17%35,market:0,farm:0,fort:0}))};
+ fail(!int(playerCount,2,8),'Choose between 2 and 8 players.');fail(mode!=='grand-strategy'&&playerCount!==3,'Player count is configurable only in Grand Strategy.');
+ return{schema:1,code,mode,playerCount:mode==='grand-strategy'?playerCount:null,empireLayout:mode==='grand-strategy'?'radial-v2':mode==='established-empires'?'radial-v1':null,startPackage:mode!=='classic'?{...IMPERIAL_START}:null,phase:'lobby',revision:0,turn:0,seed:9328,host:null,players:[],armies:[],nextPlayerId:1,nextArmyId:1,winner:null,requests:[],logs:[],provinces:map.map((p,i)=>({owner:mode!=='classic'?'free':p.owner==='player'?'free':p.owner,garrison:25+i*17%35,market:0,farm:0,fort:0}))};
 }
 const territories=(w,id)=>w.provinces.flatMap((p,i)=>p.owner===id?[i]:[]);
 const troops=(w,id)=>w.armies.filter(a=>a.owner===id).reduce((s,a)=>s+a.troops,0);
@@ -58,15 +70,20 @@ export function joinWorld(w,rawName,accountId){
  const existing=w.players.find(p=>p.accountId===accountId);if(existing)return existing;
  fail(w.phase!=='lobby','This campaign has started. Resume it from your account worlds.',409);fail(w.players.length>=worldRules(w).maxPlayers,`This mode allows ${worldRules(w).maxPlayers} players.`,409);
  const kingdom=name(rawName);fail(w.players.some(p=>p.name.toLowerCase()===kingdom.toLowerCase()),'That kingdom name is already in use.');
- const slot=w.players.length,id='p'+w.nextPlayerId++,targets=[[840,760],[1190,1020],[1050,1450],[1530,1320]];
- let candidates=map.filter(p=>w.provinces[p.id].owner==='free'&&p.neighbors.some(n=>w.provinces[n].owner==='free'));
- // New kingdoms start away from each other; all get two contiguous provinces.
- candidates=candidates.filter(p=>w.players.every(other=>Math.hypot(p.x-map[other.capital].x,p.y-map[other.capital].y)>220));
- fail(!candidates.length,'No starting territory remains.',409);
- const imperial=worldRules(w).startProvinces===300,empire=imperial?empireProvinces(slot,w.empireLayout||'strips-v1'):null;
- const [tx,ty]=targets[slot];let capital=slot===0?13:candidates.reduce((a,b)=>Math.hypot(a.x-tx,a.y-ty)<Math.hypot(b.x-tx,b.y-ty)?a:b).id;
- if(imperial){const x=empire.reduce((n,i)=>n+map[i].x,0)/empire.length,y=empire.reduce((n,i)=>n+map[i].y,0)/empire.length;capital=empire.reduce((a,b)=>Math.hypot(map[a].x-x,map[a].y-y)<Math.hypot(map[b].x-x,map[b].y-y)?a:b);}
- const second=slot===0?19:map[capital].neighbors.find(n=>w.provinces[n].owner==='free');
+ const slot=w.players.length,id='p'+w.nextPlayerId++,imperial=w.mode==='established-empires'||isAdvanced(w);
+ const empire=imperial?empireProvinces(slot,w.empireLayout||'strips-v1',worldRules(w).maxPlayers):null;
+ let capital,second;
+ if(imperial){
+  const x=empire.reduce((n,i)=>n+map[i].x,0)/empire.length,y=empire.reduce((n,i)=>n+map[i].y,0)/empire.length;
+  capital=empire.reduce((a,b)=>Math.hypot(map[a].x-x,map[a].y-y)<Math.hypot(map[b].x-x,map[b].y-y)?a:b);
+ }else{
+  const targets=[[840,760],[1190,1020],[1050,1450],[1530,1320]];
+  let candidates=map.filter(p=>w.provinces[p.id].owner==='free'&&p.neighbors.some(n=>w.provinces[n].owner==='free'));
+  candidates=candidates.filter(p=>w.players.every(other=>Math.hypot(p.x-map[other.capital].x,p.y-map[other.capital].y)>220));
+  fail(!candidates.length,'No starting territory remains.',409);
+  const [tx,ty]=targets[slot];capital=slot===0?13:candidates.reduce((a,b)=>Math.hypot(a.x-tx,a.y-ty)<Math.hypot(b.x-tx,b.y-ty)?a:b).id;
+  second=slot===0?19:map[capital].neighbors.find(n=>w.provinces[n].owner==='free');
+ }
  const pack=imperial?w.startPackage:null;
  const p={id,name:kingdom,accountId,color:colors[slot],capital,gold:pack?pack.gold:180,food:pack?pack.food:150,ready:false,eliminated:false};
  for(const i of empire||[capital,second])w.provinces[i]={owner:id,garrison:25,market:0,farm:0,fort:0};
@@ -141,4 +158,4 @@ function performAction(w,id,action,args={}){
  // Eliminating an unready kingdom must not stall players who are already ready.
  if(w.phase==='playing'&&w.players.filter(p=>!p.eliminated).every(p=>p.ready))advanceSeason(w);
 }
-export function publicState(w,id){prepareSupply(w);const me=player(w,id);return{code:w.code,startPackage:w.startPackage||null,mode:worldRules(w).id,modeTitle:worldRules(w).title,goal:worldRules(w).goal,minPlayers:worldRules(w).minPlayers,maxPlayers:worldRules(w).maxPlayers,startProvinces:worldRules(w).startProvinces,phase:w.phase,revision:w.revision,turn:w.turn,host:w.host,winner:w.winner,you:id,accountSaved:!!me.accountId,armyNameStyle:me.armyNameStyle||'standard',strategy:isAdvanced(w)?{...me.strategy,economy:economy(w,me),diplomacy:w.diplomacy}:null,defenses:isAdvanced(w)?w.provinces.map((_,i)=>defense(w,i)):null,players:w.players.map(p=>({id:p.id,name:p.name,color:p.color,capital:p.capital,ready:p.ready,eliminated:p.eliminated,deploymentReady:!!p.deploymentReady,warfare:p.strategy?.tech.warfare||0,lands:territories(w,p.id).length,troops:troops(w,p.id)})),gold:me.gold,food:me.food,provinces:w.provinces.map(p=>{const {foodStock,...data}=p;return p.owner===id?{...data,foodStock}:data;}),armies:w.armies,logs:w.logs};}
+export function publicState(w,id){prepareSupply(w);const me=player(w,id);return{code:w.code,startPackage:w.startPackage||null,mode:worldRules(w).id,modeTitle:worldRules(w).title,goal:worldRules(w).goal,minPlayers:worldRules(w).minPlayers,maxPlayers:worldRules(w).maxPlayers,startProvinces:worldRules(w).startProvinces,startProvincesMax:worldRules(w).startProvincesMax||worldRules(w).startProvinces,phase:w.phase,revision:w.revision,turn:w.turn,host:w.host,winner:w.winner,you:id,accountSaved:!!me.accountId,armyNameStyle:me.armyNameStyle||'standard',strategy:isAdvanced(w)?{...me.strategy,economy:economy(w,me),diplomacy:w.diplomacy}:null,defenses:isAdvanced(w)?w.provinces.map((_,i)=>defense(w,i)):null,players:w.players.map(p=>({id:p.id,name:p.name,color:p.color,capital:p.capital,ready:p.ready,eliminated:p.eliminated,deploymentReady:!!p.deploymentReady,warfare:p.strategy?.tech.warfare||0,lands:territories(w,p.id).length,troops:troops(w,p.id)})),gold:me.gold,food:me.food,provinces:w.provinces.map(p=>{const {foodStock,...data}=p;return p.owner===id?{...data,foodStock}:data;}),armies:w.armies,logs:w.logs};}
