@@ -52,8 +52,6 @@ const gameApi = {
 
  async fetch(request,env){
   const url=new URL(request.url);
-  const denied=await pageAccess(request,env);
-  if(denied)return denied;
   if(!url.pathname.startsWith('/api/'))return env.ASSETS.fetch(request);
   if(url.pathname==='/api/health')return json({multiplayer:true,accountWorlds:true,loginOnly:true});
   const listing=url.pathname==='/api/account/worlds';
@@ -92,6 +90,8 @@ const gameApi = {
 // enter the private application API, even if the caller also sends a valid cookie.
 export default {
  async fetch(request,env){
+  const denied=await pageAccess(request,env);
+  if(denied)return denied;
   const path=new URL(request.url).pathname;
   if(path==='/api/health')return json({multiplayer:true,accountWorlds:true,loginOnly:true,commonLogin:true});
   if(path.startsWith('/api/'))return json({error:'Use the shared account service to access multiplayer.'},401);
