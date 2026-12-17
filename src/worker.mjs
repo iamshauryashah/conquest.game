@@ -1,3 +1,4 @@
+import { pageAccess } from './page-access.mjs';
 import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 import { createWorld,joinWorld,applyAction,publicState,GameError } from './engine.mjs';
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
@@ -51,6 +52,8 @@ const gameApi = {
 
  async fetch(request,env){
   const url=new URL(request.url);
+  const denied=await pageAccess(request,env);
+  if(denied)return denied;
   if(!url.pathname.startsWith('/api/'))return env.ASSETS.fetch(request);
   if(url.pathname==='/api/health')return json({multiplayer:true,accountWorlds:true,loginOnly:true});
   const listing=url.pathname==='/api/account/worlds';
