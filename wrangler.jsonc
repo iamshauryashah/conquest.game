@@ -3,7 +3,31 @@
   "name": "conquest-game",
   "main": "src/worker.mjs",
   "compatibility_date": "2026-11-29",
-  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
-  "durable_objects": { "bindings": [{ "name": "WORLDS", "class_name": "ConquestWorld" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ConquestWorld"] }]
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "WORLDS",
+        "class_name": "ConquestWorld"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "ConquestWorld"
+      ]
+    }
+  ],
+  "services": [
+    {
+      "binding": "AUTH_SERVICE",
+      "service": "user-management"
+    }
+  ]
 }
